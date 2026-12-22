@@ -1,0 +1,137 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: ecommerce_postgres
+    environment:
+      POSTGRES_USER: admin
+      POSTGRES_PASSWORD: secret123
+      POSTGRES_DB: ecommerce
+    ports:
+      - "127.0.0.1:5434:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    restart: unless-stopped
+
+  redis:
+    image: redis:7-alpine
+    container_name: ecommerce_redis
+    command: redis-server --requirepass redissecret
+    ports:
+      - "127.0.0.1:6380:6379"
+    volumes:
+      - redis_data:/data
+    restart: unless-stopped
+
+  mailpit:
+    image: axllent/mailpit
+    container_name: ecommerce_mailpit
+    ports:
+      - "127.0.0.1:1025:1025"
+      - "127.0.0.1:8025:8025"
+    restart: unless-stopped
+
+  pgadmin:
+    image: dpage/pgadmin4
+    container_name: ecommerce_pgadmin
+    environment:
+      PGADMIN_DEFAULT_EMAIL: admin@admin.com
+      PGADMIN_DEFAULT_PASSWORD: admin
+    ports:
+      - "127.0.0.1:5050:80"
+    depends_on:
+      - postgres
+    restart: unless-stopped
+
+  redis-commander:
+    image: rediscommander/redis-commander:latest
+    container_name: ecommerce_redis_commander
+    environment:
+      - REDIS_HOSTS=local:redis:6379:0:redissecret
+    ports:
+      - "127.0.0.1:8082:8081"
+    depends_on:
+      - redis
+    restart: unless-stopped
+
+  portainer:
+    image: portainer/portainer-ce:latest
+    container_name: ecommerce_portainer
+    ports:
+      - "127.0.0.1:9000:9000"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - portainer_data:/data
+    restart: unless-stopped
+
+  rabbitmq:
+    image: rabbitmq:3-management-alpine
+    container_name: ecommerce_rabbitmq
+    environment:
+      RABBITMQ_DEFAULT_USER: admin
+      RABBITMQ_DEFAULT_PASS: secret123
+    ports:
+      - "127.0.0.1:5672:5672"
+      - "127.0.0.1:15672:15672"
+    volumes:
+      - rabbitmq_data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+  qdrant:
+    image: qdrant/qdrant:v1.17.0
+    container_name: ecommerce_qdrant
+    ports:
+      - "127.0.0.1:6333:6333"
+      - "127.0.0.1:6334:6334"
+    volumes:
+      - qdrant_117_data:/qdrant/storage
+    restart: unless-stopped
+
+  minio:
+    image: &minio_image tobi312/minio:RELEASE.2025-09-07T16-13-09Z@sha256:e2226dea4b9aef896db02f7396102d48eb58cd339d930332e3d8bdac80012a78
+    container_name: ecommerce_minio
+    environment:
+      MINIO_ROOT_USER: &minio_user admin
+      MINIO_ROOT_PASSWORD: &minio_password password123
+      MINIO_API_CORS_ALLOW_ORIGIN: "*"
+    command: server /data --console-address ":9003" --address ":9002"
+    ports:
+      - "127.0.0.1:9002:9002"
+      - "127.0.0.1:9003:9003"
+    volumes:
+      - minio_data:/data
+    restart: unless-stopped
+
+  minio-create-bucket:
+    image: *minio_image
+    container_name: ecommerce_minio_mc
+    depends_on:
+      - minio
+    environment:
+      MINIO_ROOT_USER: *minio_user
+      MINIO_ROOT_PASSWORD: *minio_password
+    entrypoint:
+      - /bin/sh
+      - -ec
+      - |
+        for attempt in $$(seq 1 30); do
+          if mc alias set local http://minio:9002 "$$MINIO_ROOT_USER" "$$MINIO_ROOT_PASSWORD" >/dev/null 2>&1; then
+            mc mb --ignore-existing local/ecommerce-products
+            mc anonymous set download local/ecommerce-products
+            exit 0
+          fi
+          sleep 2
+        done
+        echo 'MinIO did not become ready' >&2
+        exit 1
+
+
+volumes:
+  postgres_data:
+  redis_data:
+  portainer_data:
+  rabbitmq_data:
+  qdrant_117_data:
+  minio_data:
