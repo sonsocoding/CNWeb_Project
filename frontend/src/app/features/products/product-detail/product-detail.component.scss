@@ -1,0 +1,11 @@
+:host {
+  display: block;
+}
+
+.qty-stepper__btn {
+  @apply min-w-[2.75rem] px-3 py-2.5 text-lg font-semibold leading-none text-slate-800 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40;
+}
+
+.qty-stepper__value {
+  @apply flex min-w-[2.75rem] items-center justify-center border-x border-slate-300 px-3 py-2.5 text-base font-semibold tabular-nums text-slate-900;
+}
