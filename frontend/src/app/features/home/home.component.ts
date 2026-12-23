@@ -8,12 +8,14 @@ import { ProductApiService } from '../../core/services/product-api.service';
 import { HomeBestSellersSectionComponent } from './sections/home-best-sellers-section.component';
 import { HomeCategoryRowSectionComponent } from './sections/home-category-row-section.component';
 import { HomeHeroSectionComponent } from './sections/home-hero-section.component';
+import { HomeLoadingSkeletonComponent } from './sections/home-loading-skeleton.component';
 import { HomeReviewsSectionComponent } from './sections/home-reviews-section.component';
 
 @Component({
   selector: 'app-home',
   standalone: true,
   imports: [
+    HomeLoadingSkeletonComponent,
     HomeHeroSectionComponent,
     HomeReviewsSectionComponent,
     HomeBestSellersSectionComponent,
@@ -21,7 +23,9 @@ import { HomeReviewsSectionComponent } from './sections/home-reviews-section.com
   ],
   template: `
     <div class="mx-auto max-w-6xl space-y-20 px-4 pb-20 pt-8">
-      @if (!loading()) {
+      @if (loading()) {
+        <app-home-loading-skeleton />
+      } @else {
         <app-home-hero-section />
 
         @if (recentFeedbacks().length > 0) {
