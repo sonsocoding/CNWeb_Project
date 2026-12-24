@@ -35,3 +35,33 @@ export async function createFeedback(req: Request, res: Response, next: NextFunc
     res.status(201).json(success(data, 'Feedback submitted successfully'));
   } catch (err) { next(err); }
 }
+
+export async function createActionPlan(req: Request, res: Response, next: NextFunction): Promise<void> {
+  try {
+    const auth = req.auth;
+    if (!auth) { res.status(401).json({ success: false, message: 'Unauthorized', errors: null }); return; }
+    const feedbackId = parseParamInt(req.params.id);
+    if (Number.isNaN(feedbackId) || feedbackId < 1) throw httpError(400, 'Invalid feedbackId');
+    const { title, description } = req.body;
+    const data = await feedbackService.createFeedbackActionPlan(feedbackId, auth.userId, { title, description });
+    res.status(201).json(success(data, 'Action plan created'));
+  } catch (err) { next(err); }
+}
+
+export async function updateActionPlan(req: Request, res: Response, next: NextFunction): Promise<void> {
+  try {
+    const planId = parseParamInt(req.params.planId);
+    if (Number.isNaN(planId) || planId < 1) throw httpError(400, 'Invalid planId');
+    const data = await feedbackService.updateFeedbackActionPlan(planId, req.body);
+    res.json(success(data, 'Action plan updated'));
+  } catch (err) { next(err); }
+}
+
+export async function deleteActionPlan(req: Request, res: Response, next: NextFunction): Promise<void> {
+  try {
+    const planId = parseParamInt(req.params.planId);
+    if (Number.isNaN(planId) || planId < 1) throw httpError(400, 'Invalid planId');
+    await feedbackService.deleteFeedbackActionPlan(planId);
+    res.json(success(null, 'Action plan deleted'));
+  } catch (err) { next(err); }
+}

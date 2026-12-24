@@ -13,6 +13,17 @@ export const createFeedbackSchema = z.object({
     .or(z.literal('').transform(() => undefined)),
 });
 
+export const createActionPlanSchema = z.object({
+  title:       z.string().trim().min(1, 'Title is required'),
+  description: z.string().trim().optional(),
+});
+
+export const updateActionPlanSchema = z.object({
+  status:     z.enum(['PENDING', 'IN_PROGRESS', 'DONE', 'REJECTED']).optional(),
+  resolution: z.string().optional(),
+  assigneeId: z.number().min(1).nullable().optional(),
+});
+
 export const adminFeedbackQuerySchema = paginationQuerySchema.extend({
   search: z.string().optional(),
   sentiment: z.string().optional(),

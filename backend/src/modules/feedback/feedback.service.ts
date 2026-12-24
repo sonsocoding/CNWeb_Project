@@ -238,3 +238,50 @@ export async function createFeedback(data: {
 
   return created;
 }
+
+// ── Action Plan CRUD (Admin) ────────────────────────────────────────────────
+
+export async function createFeedbackActionPlan(
+  feedbackId: number,
+  adminId: number,
+  data: { title: string; description?: string }
+) {
+  const feedback = await prisma.feedback.findUnique({ where: { id: feedbackId } });
+  if (!feedback) throw httpError(404, 'Feedback not found');
+
+  return prisma.feedbackActionPlan.create({
+    data: {
+      feedbackId,
+      title: data.title,
+      description: data.description ?? null,
+      assigneeId: adminId,
+      status: 'PENDING',
+    },
+    include: actionPlanInclude,
+  });
+}
+
+export async function updateFeedbackActionPlan(
+  planId: number,
+  data: { status?: ActionPlanStatus; resolution?: string; assigneeId?: number }
+) {
+  const plan = await prisma.feedbackActionPlan.findUnique({ where: { id: planId } });
+  if (!plan) throw httpError(404, 'Action plan not found');
+
+  return prisma.feedbackActionPlan.update({
+    where: { id: planId },
+    data: {
+      ...(data.status !== undefined ? { status: data.status } : {}),
+      ...(data.resolution !== undefined ? { resolution: data.resolution } : {}),
+      ...(data.assigneeId !== undefined ? { assigneeId: data.assigneeId } : {}),
+    },
+    include: actionPlanInclude,
+  });
+}
+
+export async function deleteFeedbackActionPlan(planId: number) {
+  const plan = await prisma.feedbackActionPlan.findUnique({ where: { id: planId } });
+  if (!plan) throw httpError(404, 'Action plan not found');
+
+  await prisma.feedbackActionPlan.delete({ where: { id: planId } });
+}
