@@ -9,6 +9,11 @@ import RedisStore from 'rate-limit-redis';
 import hpp from 'hpp';
 import { prisma } from './db';
 
+import { authRouter } from './modules/auth/auth.route';
+import { userRouter } from './modules/user/user.route';
+import { productRouter } from './modules/product/product.route';
+import { categoryRouter } from './modules/category/category.route';
+import { uploadRouter } from './modules/upload/upload.route';
 
 import { errorMiddleware } from './middlewares/error.middleware';
 import { dbLoggerMiddleware } from './middlewares/logger.middleware';
@@ -167,5 +172,10 @@ app.get('/api/health', async (_req: Request, res: Response) => {
   }
 });
 
+app.use('/api/auth', authRateLimiter, authRouter);
+app.use('/api/users', userRouter);
+app.use('/api/products', productRouter);
+app.use('/api/categories', categoryRouter);
+app.use('/api/upload', uploadRouter);
 
 app.use(errorMiddleware);
