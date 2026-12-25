@@ -5,6 +5,7 @@ import * as dashboardController from './dashboard.controller';
 
 export const dashboardRouter = Router();
 
+dashboardRouter.get('/summary', authMiddleware, requireRole(['ADMIN']), dashboardController.getSummary);
 dashboardRouter.get(
   '/revenue-comparison',
   authMiddleware,

@@ -1,5 +1,247 @@
 import { prisma } from '../../db';
 
+export async function getDashboardSummary(query: Record<string, unknown> = {}) {
+  const now = new Date();
+  const rawMode = getQueryString(query, 'mode');
+  const mode = (rawMode ?? 'WEEK').toUpperCase();
+
+  let gte: Date;
+  const lte = now;
+
+  if (mode === 'MONTH') {
+    gte = new Date(now.getFullYear(), now.getMonth(), 1, 0, 0, 0, 0);
+  } else if (mode === 'QUARTER') {
+    const q = Math.floor(now.getMonth() / 3);
+    gte = new Date(now.getFullYear(), q * 3, 1, 0, 0, 0, 0);
+  } else if (mode === 'YEAR') {
+    gte = new Date(now.getFullYear(), 0, 1, 0, 0, 0, 0);
+  } else {
+    // WEEK default: last 7 days (including today)
+    gte = new Date(now.getTime() - 6 * 86400000);
+    gte.setHours(0, 0, 0, 0);
+  }
+
+  const dateWhere = { createdAt: { gte, lte } };
+  const doneWhere = { status: 'DONE' as const, ...dateWhere };
+
+  const [
+    revenueResult,
+    totalOrders,
+    activeProducts,
+    totalCustomers,
+    pendingOrders,
+    negativeFeedbacks,
+    lowStockProducts,
+    sentimentGroup,
+    orderStatusGroup,
+    recentDoneOrders,
+    ratingGroup,
+    doneOrders,
+    orderCountPerUser,
+    topProductsRaw,
+    categoryBreakdown,
+    topCustomersRaw,
+    cancelledOrders,
+    completedOrdersWithEvents,
+  ] = await Promise.all([
+    prisma.order.aggregate({ where: doneWhere, _sum: { total: true } }),
+    prisma.order.count({ where: dateWhere }),
+    prisma.product.count({ where: { status: 'AVAILABLE' } }),
+    prisma.user.count({ where: { role: 'USER' } }),
+
+    prisma.order.findMany({
+      where: { status: 'PENDING' },
+      take: 5,
+      orderBy: { id: 'desc' },
+      include: { user: { select: { name: true, email: true } } },
+    }),
+    prisma.feedback.findMany({
+      where: { OR: [{ sentiment: 'NEGATIVE' }, { rating: { lte: 2 } }] },
+      take: 5,
+      orderBy: { id: 'desc' },
+      include: { user: { select: { name: true } }, product: { select: { name: true } } },
+    }),
+    prisma.product.findMany({
+      where: { stock: { lt: 10 }, status: 'AVAILABLE' },
+      take: 5,
+      orderBy: { stock: 'asc' },
+    }),
+
+    prisma.feedback.groupBy({ by: ['sentiment'], where: { order: dateWhere }, _count: { _all: true } }),
+    prisma.order.groupBy({ by: ['status'], where: dateWhere, _count: { _all: true } }),
+    prisma.order.findMany({
+      where: doneWhere,
+      select: { total: true, createdAt: true },
+    }),
+    prisma.feedback.groupBy({ by: ['rating'], where: { order: dateWhere }, _count: { _all: true } }),
+
+    prisma.order.findMany({ where: doneWhere, select: { total: true } }),
+    prisma.order.groupBy({
+      by: ['userId'],
+      where: doneWhere,
+      _count: { id: true },
+    }),
+    prisma.orderItem.groupBy({
+      by: ['productId'],
+      where: { order: doneWhere },
+      _sum: { quantity: true },
+      orderBy: { _sum: { quantity: 'desc' } },
+      take: 5,
+    }),
+    prisma.category.findMany({
+      select: {
+        name: true,
+        _count: { select: { products: true } },
+      },
+      orderBy: { products: { _count: 'desc' } },
+    }),
+    prisma.order.groupBy({
+      by: ['userId'],
+      where: doneWhere,
+      _sum: { total: true },
+      _count: { id: true },
+      orderBy: { _sum: { total: 'desc' } },
+      take: 10,
+    }),
+    prisma.order.count({ where: { status: 'CANCELLED', ...dateWhere } }),
+    prisma.order.findMany({
+      where: doneWhere,
+      include: { events: true },
+    }),
+  ]);
+
+  const cancellationRate = totalOrders > 0 ? ((cancelledOrders / totalOrders) * 100).toFixed(1) : '0.0';
+
+  let totalProcessingTime = 0;
+  let processedCount = 0;
+  completedOrdersWithEvents.forEach((order) => {
+    const start = order.events.find((e) => e.newValue === 'PENDING')?.createdAt;
+    const end = order.events.find((e) => e.newValue === 'DONE')?.createdAt;
+    if (start && end) {
+      totalProcessingTime += end.getTime() - start.getTime();
+      processedCount++;
+    }
+  });
+  const avgProcessingDays =
+    processedCount > 0 ? (totalProcessingTime / processedCount / (1000 * 60 * 60 * 24)).toFixed(1) : '0.0';
+
+  // Top customers: join userId → user info
+  const topCustomerUserIds = topCustomersRaw.map((r) => r.userId);
+  const topCustomerUsers =
+    topCustomerUserIds.length > 0
+      ? await prisma.user.findMany({
+          where: { id: { in: topCustomerUserIds } },
+          select: { id: true, name: true, email: true },
+        })
+      : [];
+  const userById = new Map(topCustomerUsers.map((u) => [u.id, u]));
+  const topCustomers = topCustomersRaw.map((r) => ({
+    userId: r.userId,
+    name: userById.get(r.userId)?.name ?? null,
+    email: userById.get(r.userId)?.email ?? '',
+    totalSpent: r._sum.total ?? 0,
+    orderCount: r._count.id,
+  }));
+
+  // Revenue comparison for the same global mode (current vs previous period)
+  const revenueComparison = await getRevenueComparison({ mode });
+
+  // Build revenue series for the selected mode, filling empty buckets with 0.
+  const revenueMap: Record<string, number> = {};
+  for (const o of recentDoneOrders) {
+    let key: string;
+    if (mode === 'YEAR' || mode === 'QUARTER') {
+      key = o.createdAt.toLocaleString('en-US', { month: 'short' });
+    } else if (mode === 'MONTH') {
+      const d = o.createdAt.getDate();
+      key = d <= 7 ? 'Week 1 (1-7)' : d <= 14 ? 'Week 2 (8-14)' : d <= 21 ? 'Week 3 (15-21)' : 'Week 4 (22+)';
+    } else {
+      key = o.createdAt.toISOString().split('T')[0];
+    }
+    revenueMap[key] = (revenueMap[key] ?? 0) + o.total;
+  }
+
+  let revenueLabels: string[] = [];
+  if (mode === 'YEAR') {
+    revenueLabels = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  } else if (mode === 'QUARTER') {
+    const q = Math.floor(now.getMonth() / 3);
+    revenueLabels = [0, 1, 2].map((i) => new Date(now.getFullYear(), q * 3 + i, 1).toLocaleString('en-US', { month: 'short' }));
+  } else if (mode === 'MONTH') {
+    revenueLabels = ['Week 1 (1-7)', 'Week 2 (8-14)', 'Week 3 (15-21)', 'Week 4 (22+)'];
+  } else {
+    // WEEK => daily labels from gte..lte (inclusive by day)
+    const start = new Date(gte);
+    start.setHours(0, 0, 0, 0);
+    const end = new Date(lte);
+    end.setHours(0, 0, 0, 0);
+    const days = Math.max(1, Math.round((end.getTime() - start.getTime()) / 86400000) + 1);
+    revenueLabels = Array.from({ length: days }, (_, i) => {
+      const d = new Date(start.getTime() + i * 86400000);
+      return d.toISOString().split('T')[0];
+    });
+  }
+
+  const avgOrderValue =
+    doneOrders.length > 0
+      ? Math.round(doneOrders.reduce((s, o) => s + o.total, 0) / doneOrders.length)
+      : 0;
+  const repeatCustomers = orderCountPerUser.filter((u) => u._count.id > 1).length;
+  const totalBuyers = orderCountPerUser.length;
+
+  const productIds = topProductsRaw.map((x) => x.productId);
+  const productsForTop =
+    productIds.length > 0
+      ? await prisma.product.findMany({
+          where: { id: { in: productIds } },
+          select: { id: true, name: true },
+        })
+      : [];
+  const nameById = new Map(productsForTop.map((p) => [p.id, p.name]));
+  const topProducts = topProductsRaw.map((item) => ({
+    name: nameById.get(item.productId) ?? 'Unknown',
+    qty: item._sum.quantity ?? 0,
+  }));
+
+  return {
+    keyMetrics: {
+      totalRevenue: revenueResult._sum.total || 0,
+      totalOrders,
+      activeProducts,
+      totalCustomers,
+      avgOrderValue,
+      repeatCustomers,
+      totalBuyers,
+      cancellationRate: Number(cancellationRate),
+      avgProcessingDays: Number(avgProcessingDays),
+    },
+    actionRequired: { pendingOrders, negativeFeedbacks, lowStockProducts },
+    charts: {
+      sentiment: {
+        POSITIVE: sentimentGroup.find((s) => s.sentiment === 'POSITIVE')?._count._all || 0,
+        NEUTRAL: sentimentGroup.find((s) => s.sentiment === 'NEUTRAL')?._count._all || 0,
+        NEGATIVE: sentimentGroup.find((s) => s.sentiment === 'NEGATIVE')?._count._all || 0,
+      },
+      ratingDistribution: {
+        1: ratingGroup.find((r) => r.rating === 1)?._count._all || 0,
+        2: ratingGroup.find((r) => r.rating === 2)?._count._all || 0,
+        3: ratingGroup.find((r) => r.rating === 3)?._count._all || 0,
+        4: ratingGroup.find((r) => r.rating === 4)?._count._all || 0,
+        5: ratingGroup.find((r) => r.rating === 5)?._count._all || 0,
+      },
+      orderStatus: orderStatusGroup.map((g) => ({ status: g.status, count: g._count._all })),
+      revenueLast7Days: revenueLabels.map((date) => ({ date, revenue: revenueMap[date] ?? 0 })),
+      revenueComparison,
+      topProducts,
+      topCustomers,
+      categoryBreakdown: categoryBreakdown.map((c) => ({
+        name: c.name,
+        count: c._count.products,
+      })),
+    },
+  };
+}
+
 export interface WeeklyStatsComparison {
   thisWeek: { revenue: number; orders: number };
   lastWeek: { revenue: number; orders: number };
