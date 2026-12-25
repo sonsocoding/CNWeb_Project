@@ -1,4 +1,5 @@
 import { Routes } from '@angular/router';
+import { authGuard } from './core/guards/auth.guard';
 
 export const routes: Routes = [
   {
@@ -53,6 +54,44 @@ export const routes: Routes = [
           import('./features/products/product-detail/product-detail.component').then(
             (m) => m.ProductDetailComponent
           ),
+      },
+      {
+        path: 'cart',
+        canActivate: [authGuard],
+        loadComponent: () =>
+          import('./features/cart/cart.component').then((m) => m.CartComponent),
+      },
+      {
+        path: 'orders',
+        canActivate: [authGuard],
+        children: [
+          {
+            path: '',
+            loadComponent: () =>
+              import('./features/orders/order-list/order-list.component').then(
+                (m) => m.OrderListComponent
+              ),
+          },
+          {
+            path: ':id',
+            loadComponent: () =>
+              import('./features/orders/order-detail/order-detail.component').then(
+                (m) => m.OrderDetailComponent
+              ),
+          },
+        ],
+      },
+      {
+        path: 'profile/change-password',
+        canActivate: [authGuard],
+        loadComponent: () =>
+          import('./features/profile/change-password.component').then((m) => m.ChangePasswordComponent),
+      },
+      {
+        path: 'profile',
+        canActivate: [authGuard],
+        loadComponent: () =>
+          import('./features/profile/profile.component').then((m) => m.ProfileComponent),
       },
       {
         path: 'about',
