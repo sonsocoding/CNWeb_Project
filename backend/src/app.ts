@@ -30,6 +30,8 @@ import { ensureRedisConnected, redisClient } from './config/redis';
 import { cartRouter } from './modules/cart/cart.route';
 import { paymentRouter } from './modules/payment/payment.route';
 import { locationRouter } from './modules/location/location.route';
+import { startReservationCleanupLoop } from './modules/inventory/stock-reservation.service';
+import { startFeedbackSweeperLoop } from './modules/feedback/feedback-sweeper.service';
 
 export const app = express();
 app.set('etag', false);
@@ -166,6 +168,38 @@ ensureRedisConnected().catch((err) => {
   // eslint-disable-next-line no-console
   console.error('Redis connection failed:', err);
 });
+
+// ─── 1.5 Cleanup Loop with Distributed Lock ────────────────────────────────
+// The cleanup loop runs every 5s to release expired checkout stock holds.
+// In Cluster Mode (4+ instances), ALL instances would run this loop simultaneously,
+// causing duplicate DB queries and race conditions.
+// Solution: The loop now acquires a Redis distributed lock (SETNX) before running.
+// Only the instance that wins the lock executes the cleanup; others skip that tick.
+// ─────────────────────────────────────────────────────────────────────────────
+let _cleanupHandle: { stop: () => void } | null = null;
+let _feedbackSweeperHandle: { stop: () => void } | null = null;
+
+_cleanupHandle = startReservationCleanupLoop({
+  intervalMs: 5_000,
+  batchSize: 100,
+});
+
+_feedbackSweeperHandle = startFeedbackSweeperLoop({
+  intervalMs: 30_000, // Quét mỗi 30 giây
+  batchSize: 50,
+});
+
+/** Called by index.ts during graceful shutdown to stop the cleanup interval. */
+export function stopCleanupLoop(): void {
+  if (_cleanupHandle) {
+    _cleanupHandle.stop();
+    _cleanupHandle = null;
+  }
+  if (_feedbackSweeperHandle) {
+    _feedbackSweeperHandle.stop();
+    _feedbackSweeperHandle = null;
+  }
+}
 
 const success = (data: unknown, message = 'OK', meta: unknown = null) => ({
   success: true,
