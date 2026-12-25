@@ -1,5 +1,6 @@
 import { Routes } from '@angular/router';
 import { authGuard } from './core/guards/auth.guard';
+import { checkoutGuard } from './core/guards/checkout.guard';
 
 export const routes: Routes = [
   {
@@ -30,6 +31,25 @@ export const routes: Routes = [
       import('./features/auth/email-verified/email-verified.component').then(
         (m) => m.EmailVerifiedComponent
       ),
+  },
+  {
+    path: 'checkout',
+    canActivate: [authGuard],
+    loadComponent: () =>
+      import('./features/layout/checkout-layout.component').then((m) => m.CheckoutLayoutComponent),
+    children: [
+      {
+        path: '',
+        canActivate: [checkoutGuard],
+        loadComponent: () =>
+          import('./features/checkout/checkout.component').then((m) => m.CheckoutComponent),
+      },
+      {
+        path: 'result',
+        loadComponent: () =>
+          import('./features/checkout/checkout-result.component').then((m) => m.CheckoutResultComponent),
+      },
+    ],
   },
   {
     path: '',
