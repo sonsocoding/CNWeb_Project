@@ -1,5 +1,39 @@
 import { prisma } from '../../db';
 
+export interface WeeklyStatsComparison {
+  thisWeek: { revenue: number; orders: number };
+  lastWeek: { revenue: number; orders: number };
+}
+
+/** 7 ngày gần nhất so với 7 ngày trước đó (đơn DONE cho doanh thu). */
+export async function getWeeklyStatsComparison(): Promise<WeeklyStatsComparison> {
+  const now = new Date();
+  const sevenDaysAgo = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
+  const fourteenDaysAgo = new Date(now.getTime() - 14 * 24 * 60 * 60 * 1000);
+
+  const [thisWeekRev, thisWeekOrders, lastWeekRev, lastWeekOrders] = await Promise.all([
+    prisma.order.aggregate({
+      where: { status: 'DONE', createdAt: { gte: sevenDaysAgo, lte: now } },
+      _sum: { total: true },
+    }),
+    prisma.order.count({
+      where: { createdAt: { gte: sevenDaysAgo, lte: now } },
+    }),
+    prisma.order.aggregate({
+      where: { status: 'DONE', createdAt: { gte: fourteenDaysAgo, lt: sevenDaysAgo } },
+      _sum: { total: true },
+    }),
+    prisma.order.count({
+      where: { createdAt: { gte: fourteenDaysAgo, lt: sevenDaysAgo } },
+    }),
+  ]);
+
+  return {
+    thisWeek: { revenue: thisWeekRev._sum.total || 0, orders: thisWeekOrders },
+    lastWeek: { revenue: lastWeekRev._sum.total || 0, orders: lastWeekOrders },
+  };
+}
+
 export type RevenueComparisonMode = 'WEEK' | 'MONTH' | 'QUARTER' | 'YEAR';
 
 export type RevenueComparisonDto = {
