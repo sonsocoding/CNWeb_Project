@@ -4,6 +4,8 @@ import type { Request, Response } from 'express';
 import cors from 'cors';
 import cookieParser from 'cookie-parser';
 import helmet from 'helmet';
+import rateLimit from 'express-rate-limit';
+import RedisStore from 'rate-limit-redis';
 import hpp from 'hpp';
 import { prisma } from './db';
 
@@ -11,6 +13,7 @@ import { prisma } from './db';
 import { errorMiddleware } from './middlewares/error.middleware';
 import { dbLoggerMiddleware } from './middlewares/logger.middleware';
 import { setupSwagger } from './config/swagger';
+import { ensureRedisConnected, redisClient } from './config/redis';
 
 export const app = express();
 app.set('etag', false);
@@ -49,6 +52,91 @@ app.use(cors({
   credentials: true // BẮT BUỘC phải là true vì bác đang dùng Cookie/Refresh Token
 }));
 
+// ─── 1.4 Rate Limit with Redis Store ────────────────────────────────────────
+// MemoryStore = each PM2 cluster instance has its own counter.
+// 4 instances → user can send 150 × 4 = 600 requests. Rate limit becomes meaningless.
+// RedisStore shares a single counter across all cluster instances.
+// In dev/test, fall back to in-memory (no Redis dependency needed for local dev).
+//
+// IMPORTANT: RedisStore calls sendCommand() immediately when rateLimit processes
+// the first request. If Redis isn't connected yet, sendCommand() throws
+// "ClientClosedError". We solve this by ensuring the sendCommand adapter calls
+// ensureRedisConnected() lazily — the first request triggers the connection,
+// and subsequent calls reuse the open client.
+// ─────────────────────────────────────────────────────────────────────────────
+function createRateLimitStore(): RedisStore | undefined {
+  if (process.env.NODE_ENV !== 'production') return undefined; // MemoryStore default for dev
+  try {
+    return new RedisStore({
+      // rate-limit-redis calls sendCommand for every request.
+      // We wrap it to lazily ensure Redis is connected first.
+      sendCommand: async (...args: string[]) => {
+        await ensureRedisConnected();
+        return redisClient().sendCommand(args);
+      },
+    });
+  } catch (err) {
+    // eslint-disable-next-line no-console
+    console.warn('[RateLimit] Failed to create RedisStore, falling back to MemoryStore:', err);
+    return undefined;
+  }
+}
+
+const globalLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: process.env.NODE_ENV === 'production' ? 150 : 10_000,
+  standardHeaders: true,
+  legacyHeaders: false,
+  store: createRateLimitStore(),
+  skip: (req) => {
+    if (process.env.NODE_ENV !== 'production') {
+      return true;
+    }
+
+    const ip = req.ip || req.socket.remoteAddress || '';
+    return ip === '::1' || ip === '127.0.0.1' || ip === '::ffff:127.0.0.1';
+  },
+  message: {
+    success: false,
+    message: 'System is busy. Please try again later.',
+  },
+});
+
+const aiRateLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000, // 15 minutes window
+  max: process.env.NODE_ENV === 'production' ? 10 : 100, // Max 10 requests per 15 minutes per IP
+  standardHeaders: true,
+  legacyHeaders: false,
+  store: createRateLimitStore(),
+  skip: (req) => {
+    if (process.env.NODE_ENV !== 'production') return true;
+    const ip = req.ip || req.socket.remoteAddress || '';
+    return ip === '::1' || ip === '127.0.0.1' || ip === '::ffff:127.0.0.1';
+  },
+  message: {
+    success: false,
+    message: 'Too many AI requests. Please wait a moment before trying again.',
+  },
+});
+
+const authRateLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000, // 15 minutes window
+  max: process.env.NODE_ENV === 'production' ? 20 : 100, // Max 20 authentication attempts per 15 mins
+  standardHeaders: true,
+  legacyHeaders: false,
+  store: createRateLimitStore(),
+  skip: (req) => {
+    if (process.env.NODE_ENV !== 'production') return true;
+    const ip = req.ip || req.socket.remoteAddress || '';
+    return ip === '::1' || ip === '127.0.0.1' || ip === '::ffff:127.0.0.1';
+  },
+  message: {
+    success: false,
+    message: 'Too many authentication attempts. Please try again later.',
+  },
+});
+app.use('/api', globalLimiter);
+
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 app.use(hpp());
@@ -56,6 +144,12 @@ app.use(cookieParser());
 app.use(dbLoggerMiddleware);
 
 setupSwagger(app);
+
+// Best-effort Redis connect at boot (routes may also lazy-connect).
+ensureRedisConnected().catch((err) => {
+  // eslint-disable-next-line no-console
+  console.error('Redis connection failed:', err);
+});
 
 const success = (data: unknown, message = 'OK', meta: unknown = null) => ({
   success: true,
