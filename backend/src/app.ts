@@ -23,6 +23,32 @@ if (String(process.env.TRUST_PROXY ?? '').toLowerCase() === 'true') {
 
 app.use(helmet());
 
+// 1. Khai báo danh sách các domain được phép gọi vào API
+const allowedOrigins = [
+  process.env.CLIENT_URL ? process.env.CLIENT_URL.trim().replace(/\/$/, '') : null, // Link Production (CloudFront, strip trailing slash)
+  'http://localhost:4200',               // Link Local (Angular)
+  'http://localhost:3000'                // Đôi khi cần cho Swagger/Postman
+].filter(Boolean);
+
+// 2. Kích hoạt Middleware CORS
+app.use(cors({
+  origin: function (origin, callback) {
+    // Cho phép các request không có origin (như Postman hoặc Mobile App)
+    if (!origin) return callback(null, true);
+
+    if (allowedOrigins.includes(origin)) {
+      callback(null, true);
+    } else {
+      // Log ra để biết thằng nào đang bị chặn nếu cần debug
+      console.warn(`CORS blocked for origin: ${origin}`);
+      callback(new Error('CORS policy: Origin not allowed'));
+    }
+  },
+  methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS', 'PATCH'],
+  allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With'],
+  credentials: true // BẮT BUỘC phải là true vì bác đang dùng Cookie/Refresh Token
+}));
+
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 app.use(hpp());
