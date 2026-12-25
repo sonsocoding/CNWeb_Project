@@ -1,0 +1,21 @@
+<div class="flex flex-col bg-white">
+  <div class="flex min-h-screen flex-col">
+    <app-navbar />
+
+    <main class="flex min-h-0 w-full flex-1 flex-col">
+      <router-outlet />
+    </main>
+  </div>
+
+  <app-checkout-confirm-modal
+    [open]="modalState().isOpen"
+    [phase]="modalState().phase || 'confirm'"
+    [message]="modalState().message"
+    (cancel)="onModalCancel()"
+    (continue)="onModalContinue()"
+    (ok)="onModalOk()"
+  />
+
+  <app-chatbot />
+  <app-footer />
+</div>
