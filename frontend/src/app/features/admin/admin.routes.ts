@@ -38,6 +38,47 @@ export const ADMIN_ROUTES: Routes = [
             (m) => m.AdminProductFormComponent
           ),
       },
+      {
+        path: 'orders',
+        loadComponent: () =>
+          import('./orders/order-list/order-list.component').then((m) => m.AdminOrderListComponent),
+      },
+      {
+        path: 'orders/:id',
+        loadComponent: () =>
+          import('./orders/order-detail-layout/order-detail-layout.component').then(
+            (m) => m.OrderDetailLayoutComponent
+          ),
+        children: [
+          { path: '', redirectTo: 'overview', pathMatch: 'full' },
+          {
+            path: 'overview',
+            loadComponent: () =>
+              import('./orders/order-detail/order-detail.component').then(
+                (m) => m.AdminOrderDetailComponent
+              ),
+          },
+          {
+            path: 'tracking',
+            loadComponent: () =>
+              import('./orders/order-audit/order-audit.component').then(
+                (m) => m.OrderAuditComponent
+              ),
+          },
+        ],
+      },
+      {
+        path: 'feedbacks',
+        loadComponent: () =>
+          import('./feedbacks/feedback-list.component').then((m) => m.AdminFeedbackListComponent),
+      },
+      {
+        path: 'feedback-types',
+        loadComponent: () =>
+          import('./feedbacks/feedback-type-settings.component').then(
+            (m) => m.FeedbackTypeSettingsComponent
+          ),
+      },
     ],
   },
 ];
