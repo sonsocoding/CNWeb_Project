@@ -3,6 +3,9 @@ import { app, stopCleanupLoop } from './src/app';
 import http from 'http';
 import https from 'https';
 import fs from 'fs';
+import { prisma } from './src/db';
+import { redisClient } from './src/config/redis';
+import { closeRabbitConnection } from './src/config/rabbitmq';
 
 const PORT = Number(process.env.PORT ?? 3000);
 const HTTPS_PORT = Number(process.env.HTTPS_PORT ?? 3443);
@@ -14,6 +17,87 @@ const HOST = process.env.HOST ?? '0.0.0.0';
 
 // Track all active servers for graceful shutdown
 const servers: http.Server[] = [];
+let isShuttingDown = false;
+
+// ─── 1.1 Graceful Shutdown Handler ──────────────────────────────────────────
+// PM2 sends SIGTERM when reloading/restarting. Without this handler, Node.js
+// kills the process immediately — any in-flight request (especially Prisma
+// transactions for payment) gets cut mid-way. This handler drains existing
+// connections, then closes DB/Redis/RabbitMQ cleanly before exiting.
+// ─────────────────────────────────────────────────────────────────────────────
+async function gracefulShutdown(signal: string): Promise<void> {
+  if (isShuttingDown) return;
+  isShuttingDown = true;
+
+  // eslint-disable-next-line no-console
+  console.log(`\n[Shutdown] ${signal} received — closing gracefully...`);
+
+  // Stop the stock reservation cleanup loop first
+  stopCleanupLoop();
+
+  // Force kill after 10s if something is stuck (PM2 default kill_timeout = 1600ms,
+  // so we also set kill_timeout: 10000 in ecosystem.config.js to match)
+  const forceKillTimer = setTimeout(() => {
+    // eslint-disable-next-line no-console
+    console.error('[Shutdown] Force kill — timeout exceeded (10s)');
+    process.exit(1);
+  }, 10_000);
+  forceKillTimer.unref(); // Don't keep the event loop alive just for this timer
+
+  // 1. Stop accepting new connections — existing requests will finish
+  const closePromises = servers.map(
+    (s) => new Promise<void>((resolve) => s.close(() => resolve())),
+  );
+  await Promise.allSettled(closePromises);
+  // eslint-disable-next-line no-console
+  console.log('[Shutdown] HTTP server(s) closed — no new connections');
+
+  // 2. Disconnect external services (best-effort, don't let one failure block others)
+  const disconnects = [
+    prisma.$disconnect().catch((err: unknown) => {
+      // eslint-disable-next-line no-console
+      console.error('[Shutdown] Prisma disconnect error:', err);
+    }),
+    (async () => {
+      try {
+        const redis = redisClient();
+        if (redis.isOpen) await redis.quit();
+      } catch { /* Redis may not have been initialized */ }
+    })(),
+    closeRabbitConnection().catch((err: unknown) => {
+      // eslint-disable-next-line no-console
+      console.error('[Shutdown] RabbitMQ disconnect error:', err);
+    }),
+  ];
+  await Promise.allSettled(disconnects);
+
+  // eslint-disable-next-line no-console
+  console.log('[Shutdown] All connections closed — exiting cleanly.');
+  process.exit(0);
+}
+
+process.on('SIGTERM', () => void gracefulShutdown('SIGTERM'));
+process.on('SIGINT', () => void gracefulShutdown('SIGINT'));
+
+// ─── 1.2 Unhandled Rejection & Uncaught Exception ──────────────────────────
+// Node.js 15+ kills the process on unhandled promise rejections. Background
+// workers, Redis reconnects, or forgotten .catch() calls can trigger this.
+// We log and initiate graceful shutdown instead of a hard crash.
+// ─────────────────────────────────────────────────────────────────────────────
+process.on('unhandledRejection', (reason: unknown) => {
+  // eslint-disable-next-line no-console
+  console.error('[FATAL] Unhandled Promise Rejection:', reason);
+  // Don't exit immediately — give graceful shutdown a chance to drain
+  void gracefulShutdown('unhandledRejection');
+});
+
+process.on('uncaughtException', (error: Error) => {
+  // eslint-disable-next-line no-console
+  console.error('[FATAL] Uncaught Exception:', error);
+  // uncaughtException: process state may be corrupt, must exit
+  void gracefulShutdown('uncaughtException');
+});
+
 // ─── Server startup ────────────────────────────────────────────────────────
 function startHttpServer() {
   const server = http.createServer(app);
