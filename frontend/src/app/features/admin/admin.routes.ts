@@ -13,6 +13,11 @@ export const ADMIN_ROUTES: Routes = [
           import('./dashboard/dashboard.component').then((m) => m.AdminDashboardComponent),
       },
       {
+        path: 'settings',
+        loadComponent: () =>
+          import('./shop-settings/shop-settings.component').then((m) => m.AdminShopSettingsComponent),
+      },
+      {
         path: 'products',
         loadComponent: () =>
           import('./products/product-list/product-list.component').then(
@@ -77,6 +82,20 @@ export const ADMIN_ROUTES: Routes = [
         loadComponent: () =>
           import('./feedbacks/feedback-type-settings.component').then(
             (m) => m.FeedbackTypeSettingsComponent
+          ),
+      },
+      {
+        path: 'system-logs',
+        loadComponent: () =>
+          import('./system-log/system-log.component').then(
+            (m) => m.AdminSystemLogComponent
+          ),
+      },
+      {
+        path: 'system-config',
+        loadComponent: () =>
+          import('./system-config/system-config.component').then(
+            (m) => m.AdminSystemConfigComponent
           ),
       },
     ],
