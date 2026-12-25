@@ -1,7 +1,10 @@
 import { DatePipe, DecimalPipe, isPlatformBrowser } from '@angular/common';
+import { HttpClient, HttpErrorResponse, HttpParams } from '@angular/common/http';
 import { Component, ElementRef, OnDestroy, OnInit, PLATFORM_ID, ViewChild, computed, inject, signal } from '@angular/core';
+import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { Chart, registerables } from 'chart.js';
+import { environment } from '../../../../environments/environment';
 import { DashboardApiService, type RevenueComparisonMode } from '../../../core/services/dashboard-api.service';
 import type {
   DashboardOrderStatusItem,
@@ -15,7 +18,7 @@ Chart.register(...registerables);
 @Component({
   selector: 'app-admin-dashboard',
   standalone: true,
-  imports: [DatePipe, DecimalPipe, RouterLink],
+  imports: [DatePipe, DecimalPipe, FormsModule, RouterLink],
   template: `
     <div class="mx-auto max-w-7xl space-y-8">
       <div class="flex flex-col gap-4 border-b border-gray-200 pb-5 sm:flex-row sm:items-center sm:justify-between">
@@ -35,6 +38,156 @@ Chart.register(...registerables);
               >
                 {{ m.label }}
               </button>
+            }
+          </div>
+
+          <!-- Export PDF dropdown -->
+          <div class="relative">
+            <button
+              type="button"
+              (click)="exportOpen.set(!exportOpen())"
+              class="flex items-center gap-2 rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50"
+            >
+              <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                  d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/>
+              </svg>
+              Export PDF
+              <svg
+                class="h-3.5 w-3.5 transition-transform duration-200"
+                [class.rotate-180]="exportOpen()"
+                fill="none" stroke="currentColor" viewBox="0 0 24 24"
+              >
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/>
+              </svg>
+            </button>
+
+            @if (exportOpen()) {
+              <!-- Click-outside backdrop -->
+              <div class="fixed inset-0 z-20" (click)="exportOpen.set(false)"></div>
+
+              <!-- Dropdown panel -->
+              <div
+                class="absolute right-0 top-full z-30 mt-2 w-80 rounded-xl border border-gray-200 bg-white p-4 shadow-lg"
+                (click)="$event.stopPropagation()"
+              >
+                <p class="mb-3 text-xs font-semibold text-gray-700">Export PDF report</p>
+
+                <div class="flex flex-col gap-3">
+                  <div>
+                    <label class="block text-xs font-medium text-gray-500">Time range</label>
+                    <select
+                      [(ngModel)]="pdfFilter.type"
+                      class="mt-1 w-full rounded border border-gray-300 bg-white px-3 py-1.5 text-sm"
+                    >
+                      <option value="ALL">All time</option>
+                      <option value="MONTH">By month</option>
+                      <option value="QUARTER">By quarter</option>
+                      <option value="YEAR">By year</option>
+                      <option value="CUSTOM">Date range</option>
+                    </select>
+                  </div>
+
+                  @if (pdfFilter.type === 'MONTH') {
+                    <div class="flex gap-2">
+                      <div class="flex-1">
+                        <label class="block text-xs font-medium text-gray-500">Month</label>
+                        <select
+                          [(ngModel)]="pdfFilter.month"
+                          class="mt-1 w-full rounded border border-gray-300 bg-white px-2 py-1.5 text-sm"
+                        >
+                          @for (m of monthOptions; track m) {
+                            <option [ngValue]="m">{{ m }}</option>
+                          }
+                        </select>
+                      </div>
+                      <div class="flex-1">
+                        <label class="block text-xs font-medium text-gray-500">Year</label>
+                        <input
+                          type="number"
+                          [(ngModel)]="pdfFilter.year"
+                          min="2000" max="2100"
+                          class="mt-1 w-full rounded border border-gray-300 bg-white px-2 py-1.5 text-sm"
+                        />
+                      </div>
+                    </div>
+                  }
+
+                  @if (pdfFilter.type === 'QUARTER') {
+                    <div class="flex gap-2">
+                      <div class="flex-1">
+                        <label class="block text-xs font-medium text-gray-500">Quarter</label>
+                        <select
+                          [(ngModel)]="pdfFilter.quarter"
+                          class="mt-1 w-full rounded border border-gray-300 bg-white px-2 py-1.5 text-sm"
+                        >
+                          @for (q of quarterOptions; track q) {
+                            <option [ngValue]="q">Q{{ q }}</option>
+                          }
+                        </select>
+                      </div>
+                      <div class="flex-1">
+                        <label class="block text-xs font-medium text-gray-500">Year</label>
+                        <input
+                          type="number"
+                          [(ngModel)]="pdfFilter.year"
+                          min="2000" max="2100"
+                          class="mt-1 w-full rounded border border-gray-300 bg-white px-2 py-1.5 text-sm"
+                        />
+                      </div>
+                    </div>
+                  }
+
+                  @if (pdfFilter.type === 'YEAR') {
+                    <div>
+                      <label class="block text-xs font-medium text-gray-500">Year</label>
+                      <input
+                        type="number"
+                        [(ngModel)]="pdfFilter.year"
+                        min="2000" max="2100"
+                        class="mt-1 w-full rounded border border-gray-300 bg-white px-2 py-1.5 text-sm"
+                      />
+                    </div>
+                  }
+
+                  @if (pdfFilter.type === 'CUSTOM') {
+                    <div class="flex gap-2">
+                      <div class="flex-1">
+                        <label class="block text-xs font-medium text-gray-500">From</label>
+                        <input
+                          type="date"
+                          [(ngModel)]="pdfFilter.start"
+                          class="mt-1 w-full rounded border border-gray-300 bg-white px-2 py-1.5 text-sm"
+                        />
+                      </div>
+                      <div class="flex-1">
+                        <label class="block text-xs font-medium text-gray-500">To</label>
+                        <input
+                          type="date"
+                          [(ngModel)]="pdfFilter.end"
+                          class="mt-1 w-full rounded border border-gray-300 bg-white px-2 py-1.5 text-sm"
+                        />
+                      </div>
+                    </div>
+                  }
+                </div>
+
+                <div class="mt-3 flex items-center justify-between gap-3 border-t border-gray-100 pt-3">
+                  <p class="text-[11px] text-gray-400">Exports DONE orders only</p>
+                  <button
+                    type="button"
+                    (click)="exportPdf()"
+                    [disabled]="exporting()"
+                    class="flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-indigo-700 disabled:opacity-50"
+                  >
+                    <svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                        d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/>
+                    </svg>
+                    {{ exporting() ? 'Building…' : 'Download PDF' }}
+                  </button>
+                </div>
+              </div>
             }
           </div>
 
@@ -652,6 +805,7 @@ Chart.register(...registerables);
 })
 export class AdminDashboardComponent implements OnInit, OnDestroy {
   private readonly api = inject(DashboardApiService);
+  private readonly http = inject(HttpClient);
   private readonly platformId = inject(PLATFORM_ID);
 
   @ViewChild('compCanvas') compCanvas!: ElementRef<HTMLCanvasElement>;
@@ -662,6 +816,8 @@ export class AdminDashboardComponent implements OnInit, OnDestroy {
   readonly loading = signal(false);
   readonly error = signal<string | null>(null);
   readonly data = signal<DashboardSummary | null>(null);
+  readonly exporting = signal(false);
+  readonly exportOpen = signal(false);
 
   readonly globalMode = signal<RevenueComparisonMode>('WEEK');
 
@@ -696,6 +852,18 @@ export class AdminDashboardComponent implements OnInit, OnDestroy {
   readonly adviceLoading = signal(false);
   readonly adviceError = signal<string | null>(null);
   readonly adviceBullets = signal<string[]>([]);
+
+  readonly monthOptions = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
+  readonly quarterOptions = [1, 2, 3, 4];
+
+  pdfFilter = {
+    type: 'ALL' as 'ALL' | 'MONTH' | 'QUARTER' | 'YEAR' | 'CUSTOM',
+    month: new Date().getMonth() + 1,
+    quarter: Math.floor(new Date().getMonth() / 3) + 1,
+    year: new Date().getFullYear(),
+    start: '',
+    end: '',
+  };
 
   readonly sentimentSegments = computed(() => {
     const s = this.data()?.charts.sentiment;
@@ -879,6 +1047,56 @@ export class AdminDashboardComponent implements OnInit, OnDestroy {
         this.adviceLoading.set(false);
       },
     });
+  }
+
+  exportPdf(): void {
+    this.exportOpen.set(false);
+    if (this.pdfFilter.type === 'CUSTOM' && (!this.pdfFilter.start || !this.pdfFilter.end)) {
+      alert('Please select both start and end dates.');
+      return;
+    }
+
+    let params = new HttpParams().set('type', this.pdfFilter.type);
+    if (this.pdfFilter.type === 'MONTH') {
+      params = params.set('month', String(this.pdfFilter.month)).set('year', String(this.pdfFilter.year));
+    } else if (this.pdfFilter.type === 'QUARTER') {
+      params = params
+        .set('quarter', String(this.pdfFilter.quarter))
+        .set('year', String(this.pdfFilter.year));
+    } else if (this.pdfFilter.type === 'YEAR') {
+      params = params.set('year', String(this.pdfFilter.year));
+    } else if (this.pdfFilter.type === 'CUSTOM') {
+      params = params.set('start', this.pdfFilter.start).set('end', this.pdfFilter.end);
+    }
+
+    this.exporting.set(true);
+    this.http
+      .get(`${environment.apiUrl}/api/dashboard/export-pdf`, { params, responseType: 'blob' })
+      .subscribe({
+        next: (blob) => {
+          const url = window.URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = `Business_Report_${Date.now()}.pdf`;
+          a.click();
+          window.URL.revokeObjectURL(url);
+          this.exporting.set(false);
+        },
+        error: async (err: HttpErrorResponse) => {
+          this.exporting.set(false);
+          let msg = err.message;
+          if (err.error instanceof Blob) {
+            try {
+              const t = await err.error.text();
+              const j = JSON.parse(t) as { message?: string };
+              if (j.message) msg = j.message;
+            } catch {
+              msg = 'Could not generate PDF.';
+            }
+          }
+          alert(msg);
+        },
+      });
   }
 
   ratingStars(rating: number): boolean[] {
