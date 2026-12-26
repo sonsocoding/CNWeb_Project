@@ -1,3 +1,4 @@
+import { resolveImageUrl } from '../../../config/storage';
 import { prisma } from '../../../db';
 import { getDashboardSummary } from '../../dashboard/dashboard.service';
 import * as orderService from '../../order/order.service';
@@ -503,7 +504,7 @@ async function runAdminTools(intentResult: AdminIntentResult): Promise<AdminTool
               price: p.price,
               stock: p.stock,
               status: p.status,
-              imageUrl: p.imageUrl,
+              imageUrl: resolveImageUrl(p.imageUrl),
               category: p.category,
             },
           };
@@ -527,7 +528,7 @@ async function runAdminTools(intentResult: AdminIntentResult): Promise<AdminTool
             price: p.price,
             stock: p.stock,
             status: p.status,
-            imageUrl: p.imageUrl,
+            imageUrl: resolveImageUrl(p.imageUrl),
             category: p.category,
           },
         };

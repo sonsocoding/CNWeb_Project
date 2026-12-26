@@ -295,7 +295,7 @@ export async function searchSmartHybridList(query: {
     select: { id: true, name: true, price: true, imageUrl: true },
   });
 
-  const byIdAll = new Map(rawRows.map((r) => [r.id, r]));
+  const byIdAll = new Map(rawRows.map((r) => [r.id, withImageUrl(r)]));
   const relevanceOrderedRows = orderedIds
     .map((id) => byIdAll.get(id))
     .filter((r): r is SmartSearchProduct => r !== undefined);
@@ -412,8 +412,13 @@ export async function searchSmartHybrid(keyword: string, limit = 5): Promise<Sma
     select: { id: true, name: true, price: true, imageUrl: true },
   });
 
-  const byId = new Map(rows.map((r) => [r.id, r]));
+  const byId = new Map(rows.map((r) => [r.id, withImageUrl(r)]));
   return topIds.map((id) => byId.get(id)).filter((r): r is SmartSearchProduct => r !== undefined);
+}
+
+// The database stores storage keys; every product sent to a browser needs the full address.
+function withImageUrl<T extends { imageUrl: string | null }>(p: T): T {
+  return { ...p, imageUrl: resolveImageUrl(p.imageUrl) };
 }
 
 export async function getProductById(id: number) {
@@ -639,7 +644,7 @@ export async function getLandingPageData(): Promise<{
         select: { id: true, name: true, price: true, imageUrl: true },
       })
       : [];
-  const byId = new Map(products.map((p) => [p.id, p]));
+  const byId = new Map(products.map((p) => [p.id, withImageUrl(p)]));
 
   const topSellers: LandingProduct[] = topRaw
     .map((x) => {
@@ -651,7 +656,7 @@ export async function getLandingPageData(): Promise<{
 
   return {
     topSellers,
-    categoriesWithProducts,
+    categoriesWithProducts: categoriesWithProducts.map((c) => ({ ...c, products: c.products.map(withImageUrl) })),
     recentFeedbacks: recentFeedbacks.map((f) => ({
       ...f,
       comment: f.comment ?? '',
