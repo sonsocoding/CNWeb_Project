@@ -52,7 +52,7 @@ Set independent random values for `JWT_SECRET` and `APP_ENCRYPTION_KEY` in the i
 | Gemini and Qdrant | `USE_GEMINI=true`, `GEMINI_MODEL=gemini-3.5-flash-lite`, `QDRANT_URL=http://localhost:6333`, no `QDRANT_API_KEY` for local Compose. Put your own `GEMINI_API_KEY` in this file when ready. |
 | Local generation alternative | `LOCAL_LLM_URL` and `LOCAL_LLM_MODEL` control the optional OpenAI-compatible provider. It requires a separate model server. Embeddings still use Gemini. |
 | VNPay Sandbox | `VNP_URL=https://sandbox.vnpayment.vn/paymentv2/vpcpay.html`, `VNP_RETURN_URL=http://localhost:4200/checkout/result`. Add the merchant-provided `VNP_TMN_CODE` and `VNP_HASH_SECRET` privately when available. |
-| Other settings | Keep the example timeouts and stock/cache/session TTLs for the demo. `LOCATION_API_BASE` is optional and defaults to the hosted Vietnamese province/ward API. `HTTPS_ENABLED` and `TRUST_PROXY` are disabled for this loopback stack. |
+| Other settings | Keep the example timeouts and stock/cache/session TTLs for the demo. Province and ward lists are bundled in `backend/src/data/vn-locations.json`. `HTTPS_ENABLED` and `TRUST_PROXY` are disabled for this loopback stack. |
 
 ## 3. Install, migrate, seed and run
 
