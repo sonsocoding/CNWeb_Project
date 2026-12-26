@@ -86,6 +86,14 @@ The output MUST strictly follow this JSON Schema. Pay special attention: values 
           "items": { "type": "string" },
           "description": "Array of search keywords when intent is SEARCH_PRODUCTS."
         },
+        "minPrice": {
+          "type": "number",
+          "description": "SEARCH_PRODUCTS only: lowest price in VND, when the user gives one (\\"over 5 million\\" = 5000000)."
+        },
+        "maxPrice": {
+          "type": "number",
+          "description": "SEARCH_PRODUCTS only: highest price in VND, when the user gives one (\\"dưới 10 triệu\\" = 10000000)."
+        },
         "path": {
           "type": "string",
           "enum": [

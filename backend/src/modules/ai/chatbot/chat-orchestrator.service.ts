@@ -71,6 +71,14 @@ export async function processUserChat(
       return GREETING_RESPONSE;
     }
 
+    // A guest has no orders to list; say so instead of letting the model report "0 orders".
+    if (intentResult.intent === 'LIST_ORDERS' && !userId) {
+      return {
+        text: 'Please sign in to see your orders.',
+        actions: [{ type: 'NAVIGATE_TO', payload: { path: '/login' } }],
+      };
+    }
+
     // Step 2: Query DB based on intent
     const tool = await runToolsForIntent(userId, intentResult, message, context);
 
@@ -233,8 +241,16 @@ async function runToolsForIntent(
 
       // Limit to top 3 per keyword to avoid returning too many items
       const perTermLimit = 3;
+      const minPrice = Number(intent.args?.['minPrice']) || 0;
+      const maxPrice = Number(intent.args?.['maxPrice']) || Infinity;
+      // shortcut: a price limit is applied to the 30 best matches per keyword, move it into the search query if the catalogue outgrows that.
+      const fetchLimit = minPrice > 0 || maxPrice < Infinity ? 30 : perTermLimit;
       const results = await Promise.all(
-        searchTerms.slice(0, 5).map((term) => productService.searchSmartHybrid(term, perTermLimit))
+        searchTerms.slice(0, 5).map(async (term) =>
+          (await productService.searchSmartHybrid(term, fetchLimit))
+            .filter((p) => p.price >= minPrice && p.price <= maxPrice)
+            .slice(0, perTermLimit)
+        )
       );
 
       const merged = results.flat();
