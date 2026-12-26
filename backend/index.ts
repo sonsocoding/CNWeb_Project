@@ -116,7 +116,7 @@ function startHttpServer() {
   servers.push(server);
   server.listen(PORT, HOST, () => {
     // Log actual startup time so listen_timeout can be tuned from real data.
-    // After first deploy: `pm2 logs bandai-api`, note the ms, set listen_timeout = ms * 1.5.
+    // After first deploy: `pm2 logs technest-api`, note the ms, set listen_timeout = ms * 1.5.
     const readyMs = Math.round(performance.now());
     // eslint-disable-next-line no-console
     console.log(`[Startup] Ready in ${readyMs}ms`);

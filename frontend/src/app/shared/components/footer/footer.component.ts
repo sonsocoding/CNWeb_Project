@@ -19,7 +19,7 @@ export class FooterComponent {
   readonly fallback = FOOTER_CONTACT;
   readonly year = new Date().getFullYear();
 
-  readonly shopName = computed(() => this.storeSetting.setting()?.name ?? 'E‑Commerce');
+  readonly shopName = computed(() => this.storeSetting.setting()?.name ?? 'TechNest');
 
   readonly tagline = computed(() => {
     const d = this.storeSetting.setting()?.description?.trim();

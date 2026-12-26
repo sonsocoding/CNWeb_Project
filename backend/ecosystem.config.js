@@ -1,7 +1,7 @@
 module.exports = {
   apps: [
     {
-      name: 'bandai-api',
+      name: 'technest-api',
       script: './dist/index.js',
 
       // ─── 1.3 PM2 Cluster Mode ──────────────────────────────────────

@@ -1,6 +1,6 @@
 # Project context
 
-Bandai Shop is an electronics storefront and operations console for a Web Technology course project. The customer and admin interfaces share one Angular application. An Express modular monolith serves both interfaces. Separate Node processes handle email and AI jobs. The local Compose file supplies infrastructure, while the application and workers run on the host.
+TechNest Shop is an electronics storefront and operations console for a Web Technology course project. The customer and admin interfaces share one Angular application. An Express modular monolith serves both interfaces. Separate Node processes handle email and AI jobs. The local Compose file supplies infrastructure, while the application and workers run on the host.
 
 This audit uses the code and lockfiles at baseline commit `d06dc59`. See the [feature and API inventory](FEATURE_INVENTORY.md), [local runbook](LOCAL_SETUP.md), [technical findings](TECHNICAL_AUDIT.md), and [implementation plan](IMPLEMENTATION_PLAN.md).
 

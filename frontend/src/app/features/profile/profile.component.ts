@@ -101,7 +101,7 @@ interface LocationItem {
               </div>
               <div class="flex-1">
                 <div class="flex items-center gap-3">
-                  <h2 class="text-xl font-bold text-gray-900">{{ me()?.name || 'BanDai Member' }}</h2>
+                  <h2 class="text-xl font-bold text-gray-900">{{ me()?.name || 'TechNest Member' }}</h2>
                   @if (me()?.role === 'ADMIN') {
                     <span
                       class="rounded-sm bg-indigo-50 px-2 py-0.5 text-xs font-bold text-indigo-700 ring-1 ring-inset ring-indigo-200"

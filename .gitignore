@@ -26,4 +26,4 @@ portainer_data/
 .DS_Store
 .vscode/
 .idea/
-bandai-backend-server.pem
+technest-backend-server.pem

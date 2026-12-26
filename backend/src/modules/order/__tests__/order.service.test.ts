@@ -21,7 +21,7 @@ jest.mock('../../../rabbitmq/publisher', () => ({
 
 jest.mock('../../store-setting/store-setting.service', () => ({
   StoreSettingService: {
-    getSetting: jest.fn().mockResolvedValue({ name: 'BanDai Shop', email: 'shop@test.com', phone: '0123' }),
+    getSetting: jest.fn().mockResolvedValue({ name: 'TechNest Shop', email: 'shop@test.com', phone: '0123' }),
   },
 }));
 

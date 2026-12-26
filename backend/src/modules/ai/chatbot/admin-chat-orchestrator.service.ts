@@ -110,7 +110,7 @@ const PERIOD_LABEL: Record<AdminMode, string> = {
 
 function buildAdminResponsePrompt(toolResult: AdminToolResult, mode: AdminMode): string {
   return `
-You are the BanDai Store Admin Assistant. You support the admin with data-driven answers.
+You are the TechNest Store Admin Assistant. You support the admin with data-driven answers.
 Data retrieved from the database for the period: ${PERIOD_LABEL[mode]}.
 Respond in English. Be concise, professional, and format numbers clearly.
 Currency must always be in VND with dot-separated thousands (e.g. 1.500.000 VND).

@@ -15,7 +15,7 @@ export function dbLoggerMiddleware(req: Request, res: Response, next: NextFuncti
     const timeInMs = parseFloat((diff[0] * 1e3 + diff[1] * 1e-6).toFixed(2));
 
     // Log ra stdout thay vì INSERT vào DB
-    // PM2 capture → /home/ubuntu/.pm2/logs/bandai-api-out-*.log
+    // PM2 capture → /home/ubuntu/.pm2/logs/technest-api-out-*.log
     console.log(
       JSON.stringify({
         type: 'http',

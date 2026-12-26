@@ -43,7 +43,7 @@ interface ChatMessage {
                     d="M13 10V3L4 14h7v7l9-11h-7z"
                   />
                 </svg>
-                <h3 class="text-sm font-bold tracking-wide">BanDai Assistant</h3>
+                <h3 class="text-sm font-bold tracking-wide">TechNest Assistant</h3>
               </div>
               <div class="flex items-center gap-1">
                 <button
@@ -353,7 +353,7 @@ export class ChatbotComponent implements OnInit, AfterViewChecked {
         this.isTyping.set(false);
         this.messages.set([
           {
-            text: 'Hello! I am BanDai AI Assistant. I can help you find products or check your order information.',
+            text: 'Hello! I am TechNest AI Assistant. I can help you find products or check your order information.',
             isUser: false,
             options: ['View cart', 'Find products', 'My orders'],
           },

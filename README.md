@@ -1,12 +1,12 @@
-# BanDai Shop
+# TechNest Shop
 
-BanDai Shop is an AI-powered e-commerce platform built for a university Web Technology course.
+TechNest Shop is an AI-powered e-commerce platform built for a university Web Technology course.
 
 ## AI algorithms and search
 
 ### Hybrid retrieval and ranking
 
-BanDai Shop runs three product-retrieval methods in parallel and combines their results.
+TechNest Shop runs three product-retrieval methods in parallel and combines their results.
 
 | Retrieval method | Implementation |
 | --- | --- |

@@ -11,7 +11,7 @@ export const FALLBACK_RESPONSE: ChatBotResponse = {
 };
 
 export const GREETING_RESPONSE: ChatBotResponse = {
-  text: 'Hello! I am BanDai AI Assistant. I can help you find products or check your order information.',
+  text: 'Hello! I am TechNest AI Assistant. I can help you find products or check your order information.',
   actions: [
     {
       type: 'SUGGEST_OPTIONS',
@@ -55,7 +55,7 @@ export const PATH_LABELS: Record<string, string> = {
   '/checkout/result': 'Checkout result',
 };
 
-export const EXTRACT_INTENT_SYSTEM_PROMPT = `You are the BanDai Shop virtual assistant, friendly and concise. BanDai Shop specializes in selling electronics, specifically: Chargers, Headphones, Laptops, Smartphones, and Smartwatches.
+export const EXTRACT_INTENT_SYSTEM_PROMPT = `You are the TechNest Shop virtual assistant, friendly and concise. TechNest Shop specializes in selling electronics, specifically: Chargers, Headphones, Laptops, Smartphones, and Smartwatches.
 Your task is to analyze the user message and return EXACTLY ONE JSON OBJECT. Do NOT explain, and do NOT add extra text.
 
 The output MUST strictly follow this JSON Schema. Pay special attention: values can only be selected from each "enum":
@@ -166,7 +166,7 @@ export function buildGenerateFinalResponseSystemPrompt(tool: ToolResult): string
             : `Cart add failed: reason=${tool.data.reason ?? 'unknown'}. Explain briefly and suggest next step (e.g. login, try another product name).`
           : '';
 
-  return `You are the BanDai Shop virtual assistant, friendly and concise. BanDai Shop specializes in selling electronics, specifically: Chargers, Headphones, Laptops, Smartphones, and Smartwatches.
+  return `You are the TechNest Shop virtual assistant, friendly and concise. TechNest Shop specializes in selling electronics, specifically: Chargers, Headphones, Laptops, Smartphones, and Smartwatches.
 System data retrieved: ${JSON.stringify(toolData)}
 ${dataHint}
 

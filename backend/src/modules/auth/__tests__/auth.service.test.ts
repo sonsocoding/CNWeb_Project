@@ -65,7 +65,7 @@ jest.mock('../../../utils/refresh-token', () => ({
 
 jest.mock('../../store-setting/store-setting.service', () => ({
   StoreSettingService: {
-    getSetting: jest.fn().mockResolvedValue({ name: 'BanDai Shop' }),
+    getSetting: jest.fn().mockResolvedValue({ name: 'TechNest Shop' }),
   },
 }));
 

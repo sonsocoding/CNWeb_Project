@@ -61,11 +61,11 @@
 //   // ── 2. STORE SETTINGS ───────────────────────────────────────────────────────
 //   await prisma.storeSetting.create({
 //     data: {
-//       name: 'BanDai',
+//       name: 'TechNest',
 //       address: '123 Nguyen Hue Boulevard, District 1, Ho Chi Minh City',
 //       phone: '1800-555-0199',
-//       email: 'support@technova.demo',
-//       logoUrl: 'https://i.postimg.cc/nLLk9Cfh/Gemini-Generated-Image-t4b4bet4b4bet4b4-Photoroom.png',
+//       email: 'support@technest.demo',
+//       logoUrl: `${process.env.CLIENT_URL ?? 'http://localhost:4200'}/assets/logo.png`,
 //       description: 'Your destination for premium technology and electronics.',
 //     },
 //   });
@@ -571,11 +571,11 @@ async function main() {
   // ── 3. STORE SETTINGS ───────────────────────────────────────────────────────
   await prisma.storeSetting.create({
     data: {
-      name: 'BanDai',
+      name: 'TechNest',
       address: '123 Nguyen Hue Boulevard, District 1, Ho Chi Minh City',
       phone: '1800-555-0199',
-      email: 'support@technova.demo',
-      logoUrl: 'https://i.postimg.cc/nLLk9Cfh/Gemini-Generated-Image-t4b4bet4b4bet4b4-Photoroom.png',
+      email: 'support@technest.demo',
+      logoUrl: `${process.env.CLIENT_URL ?? 'http://localhost:4200'}/assets/logo.png`,
       description: 'Your destination for premium technology and electronics.',
     },
   });

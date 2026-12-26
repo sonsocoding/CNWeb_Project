@@ -36,7 +36,7 @@ export class NavbarComponent implements OnInit, OnDestroy {
   readonly auth = this.authService;
   readonly cart = this.serverCart;
 
-  readonly shopName = computed(() => this.storeSetting.setting()?.name ?? 'E‑Commerce');
+  readonly shopName = computed(() => this.storeSetting.setting()?.name ?? 'TechNest');
   readonly logoUrl = computed(() => this.storeSetting.setting()?.logoUrl ?? null);
 
   readonly searchSuggestions = signal<CategoryDto[]>([]);

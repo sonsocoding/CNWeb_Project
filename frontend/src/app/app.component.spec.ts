@@ -16,9 +16,9 @@ describe('AppComponent', () => {
     expect(app).toBeTruthy();
   });
 
-  it('should have title E-Commerce', () => {
+  it('should have title TechNest', () => {
     const fixture = TestBed.createComponent(AppComponent);
     const app = fixture.componentInstance;
-    expect(app.title).toEqual('E-Commerce');
+    expect(app.title).toEqual('TechNest');
   });
 });
