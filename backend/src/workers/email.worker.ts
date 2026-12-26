@@ -219,45 +219,59 @@ async function run(): Promise<void> {
   }
 }
 
-async function gracefulShutdown(signal: string): Promise<void> {
-  if (isShuttingDown) return;
+/** Stop consuming and close this worker's connection. */
+export async function stopEmailWorker(): Promise<void> {
   isShuttingDown = true;
-  console.log(`\n[EmailWorker] Received ${signal} — closing connection gracefully...`);
-
-  // Force kill after 5s if stuck
-  const forceKillTimer = setTimeout(() => {
-    console.error('[EmailWorker] Force kill — timeout exceeded (5s)');
-    process.exit(1);
-  }, 5_000);
-  forceKillTimer.unref();
-
-  try {
-    if (activeConn) {
-      await activeConn.close();
-      console.log('[EmailWorker] RabbitMQ connection closed cleanly');
-    }
-  } catch (err) {
-    console.error('[EmailWorker] Error closing connection:', err);
-  }
-
-  console.log('[EmailWorker] Exited cleanly.');
-  process.exit(0);
+  await activeConn?.close().catch((err) => console.error('[EmailWorker] Error closing connection:', err));
 }
 
-process.on('SIGTERM', () => void gracefulShutdown('SIGTERM'));
-process.on('SIGINT', () => void gracefulShutdown('SIGINT'));
+/** Runs until stopped; reconnects on failure. Used here (own process) and by index.ts (RUN_WORKERS=true). */
+export function startEmailWorker(): Promise<void> {
+  return run();
+}
 
-process.on('unhandledRejection', (reason: unknown) => {
-  console.error('[EmailWorker FATAL] Unhandled Promise Rejection:', reason);
-  void gracefulShutdown('unhandledRejection');
-});
+// Process-level handlers only when run as its own process.
+if (require.main === module) {
+  async function gracefulShutdown(signal: string): Promise<void> {
+    if (isShuttingDown) return;
+    isShuttingDown = true;
+    console.log(`\n[EmailWorker] Received ${signal} — closing connection gracefully...`);
 
-process.on('uncaughtException', (error: Error) => {
-  console.error('[EmailWorker FATAL] Uncaught Exception:', error);
-  void gracefulShutdown('uncaughtException');
-});
+    // Force kill after 5s if stuck
+    const forceKillTimer = setTimeout(() => {
+      console.error('[EmailWorker] Force kill — timeout exceeded (5s)');
+      process.exit(1);
+    }, 5_000);
+    forceKillTimer.unref();
 
-run().catch((err) => {
-  console.error('[EmailWorker] Fatal error:', err);
-  process.exit(1);
-});
+    try {
+      if (activeConn) {
+        await activeConn.close();
+        console.log('[EmailWorker] RabbitMQ connection closed cleanly');
+      }
+    } catch (err) {
+      console.error('[EmailWorker] Error closing connection:', err);
+    }
+
+    console.log('[EmailWorker] Exited cleanly.');
+    process.exit(0);
+  }
+
+  process.on('SIGTERM', () => void gracefulShutdown('SIGTERM'));
+  process.on('SIGINT', () => void gracefulShutdown('SIGINT'));
+
+  process.on('unhandledRejection', (reason: unknown) => {
+    console.error('[EmailWorker FATAL] Unhandled Promise Rejection:', reason);
+    void gracefulShutdown('unhandledRejection');
+  });
+
+  process.on('uncaughtException', (error: Error) => {
+    console.error('[EmailWorker FATAL] Uncaught Exception:', error);
+    void gracefulShutdown('uncaughtException');
+  });
+
+  run().catch((err) => {
+    console.error('[EmailWorker] Fatal error:', err);
+    process.exit(1);
+  });
+}

@@ -226,45 +226,59 @@ async function run(): Promise<void> {
   }
 }
 
-async function gracefulShutdown(signal: string): Promise<void> {
-  if (isShuttingDown) return;
+/** Stop consuming and close this worker's connection. */
+export async function stopAiWorker(): Promise<void> {
   isShuttingDown = true;
-  console.log(`\n[AiWorker] Received ${signal} — closing connection gracefully...`);
-
-  const forceKillTimer = setTimeout(() => {
-    console.error('[AiWorker] Force kill — timeout exceeded (8s)');
-    process.exit(1);
-  }, 8_000); // Phải < kill_timeout (10s) trong ecosystem.config.js, chừa 2s buffer
-  forceKillTimer.unref();
-
-  try {
-    if (activeConn) {
-      await activeConn.close();
-      console.log('[AiWorker] RabbitMQ connection closed cleanly');
-    }
-    await prisma.$disconnect();
-  } catch (err) {
-    console.error('[AiWorker] Error during shutdown:', err);
-  }
-
-  console.log('[AiWorker] Exited cleanly.');
-  process.exit(0);
+  await activeConn?.close().catch((err) => console.error('[AiWorker] Error closing connection:', err));
 }
 
-process.on('SIGTERM', () => void gracefulShutdown('SIGTERM'));
-process.on('SIGINT', () => void gracefulShutdown('SIGINT'));
+/** Runs until stopped; reconnects on failure. Used here (own process) and by index.ts (RUN_WORKERS=true). */
+export function startAiWorker(): Promise<void> {
+  return run();
+}
 
-process.on('unhandledRejection', (reason: unknown) => {
-  console.error('[AiWorker FATAL] Unhandled Promise Rejection:', reason);
-  void gracefulShutdown('unhandledRejection');
-});
+// Process-level handlers only when run as its own process.
+if (require.main === module) {
+  async function gracefulShutdown(signal: string): Promise<void> {
+    if (isShuttingDown) return;
+    isShuttingDown = true;
+    console.log(`\n[AiWorker] Received ${signal} — closing connection gracefully...`);
 
-process.on('uncaughtException', (error: Error) => {
-  console.error('[AiWorker FATAL] Uncaught Exception:', error);
-  void gracefulShutdown('uncaughtException');
-});
+    const forceKillTimer = setTimeout(() => {
+      console.error('[AiWorker] Force kill — timeout exceeded (8s)');
+      process.exit(1);
+    }, 8_000); // Phải < kill_timeout (10s) trong ecosystem.config.js, chừa 2s buffer
+    forceKillTimer.unref();
 
-run().catch((err) => {
-  console.error('[AiWorker] Fatal error:', err);
-  process.exit(1);
-});
+    try {
+      if (activeConn) {
+        await activeConn.close();
+        console.log('[AiWorker] RabbitMQ connection closed cleanly');
+      }
+      await prisma.$disconnect();
+    } catch (err) {
+      console.error('[AiWorker] Error during shutdown:', err);
+    }
+
+    console.log('[AiWorker] Exited cleanly.');
+    process.exit(0);
+  }
+
+  process.on('SIGTERM', () => void gracefulShutdown('SIGTERM'));
+  process.on('SIGINT', () => void gracefulShutdown('SIGINT'));
+
+  process.on('unhandledRejection', (reason: unknown) => {
+    console.error('[AiWorker FATAL] Unhandled Promise Rejection:', reason);
+    void gracefulShutdown('unhandledRejection');
+  });
+
+  process.on('uncaughtException', (error: Error) => {
+    console.error('[AiWorker FATAL] Uncaught Exception:', error);
+    void gracefulShutdown('uncaughtException');
+  });
+
+  run().catch((err) => {
+    console.error('[AiWorker] Fatal error:', err);
+    process.exit(1);
+  });
+}

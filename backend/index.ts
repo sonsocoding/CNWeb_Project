@@ -6,6 +6,8 @@ import fs from 'fs';
 import { prisma } from './src/db';
 import { redisClient } from './src/config/redis';
 import { closeRabbitConnection } from './src/config/rabbitmq';
+import { startEmailWorker, stopEmailWorker } from './src/workers/email.worker';
+import { startAiWorker, stopAiWorker } from './src/workers/ai.worker';
 
 const PORT = Number(process.env.PORT ?? 3000);
 const HTTPS_PORT = Number(process.env.HTTPS_PORT ?? 3443);
@@ -14,6 +16,8 @@ const HTTPS_REDIRECT = String(process.env.HTTPS_REDIRECT ?? '').toLowerCase() ==
 const TLS_KEY_PATH = process.env.TLS_KEY_PATH;
 const TLS_CERT_PATH = process.env.TLS_CERT_PATH;
 const HOST = process.env.HOST ?? '0.0.0.0';
+// For hosts without a separate background worker (Render free).
+const RUN_WORKERS = String(process.env.RUN_WORKERS ?? '').toLowerCase() === 'true';
 
 // Track all active servers for graceful shutdown
 const servers: http.Server[] = [];
@@ -51,6 +55,9 @@ async function gracefulShutdown(signal: string): Promise<void> {
   await Promise.allSettled(closePromises);
   // eslint-disable-next-line no-console
   console.log('[Shutdown] HTTP server(s) closed — no new connections');
+
+  // Close the consumers before the DB they write to
+  await Promise.allSettled([stopEmailWorker(), stopAiWorker()]);
 
   // 2. Disconnect external services (best-effort, don't let one failure block others)
   const disconnects = [
@@ -195,4 +202,10 @@ if (HTTPS_ENABLED) {
   startHttpsServer();
 } else {
   startHttpServer();
+}
+
+if (RUN_WORKERS) {
+  for (const start of [startEmailWorker, startAiWorker]) {
+    start().catch((err: unknown) => console.error('[Startup] Worker failed:', err));
+  }
 }
