@@ -1,5 +1,4 @@
 export const environment = {
   production: true,
-  apiUrl: 'https://bandai-api.duckdns.org',
-  storageUrl: 'https://da3b96ethakwq.cloudfront.net',
+  apiUrl: ''  // same origin: vercel.json proxies /api to the backend,
 };

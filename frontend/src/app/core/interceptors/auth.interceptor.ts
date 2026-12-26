@@ -25,7 +25,8 @@ export const authInterceptor: HttpInterceptorFn = (req, next) => {
   const token = auth.getToken();
   const api = environment.apiUrl;
 
-  if (!req.url.startsWith(api)) {
+  // Only our own API gets the token; apiUrl is empty in production, so match the /api/ path too.
+  if (!req.url.startsWith(`${api}/api/`)) {
     return next(req);
   }
 
