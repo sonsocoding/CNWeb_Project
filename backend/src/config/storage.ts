@@ -4,6 +4,8 @@ export const s3Client = new S3Client({
   region: process.env.AWS_REGION || 'us-east-1',
   ...(process.env.AWS_ENDPOINT && { endpoint: process.env.AWS_ENDPOINT }),
   forcePathStyle: !!process.env.AWS_ENDPOINT,
+  // Newer SDKs sign an empty-body checksum into presigned PUTs, which breaks browser uploads on non-AWS S3.
+  requestChecksumCalculation: 'WHEN_REQUIRED',
   credentials: {
     accessKeyId: process.env.AWS_ACCESS_KEY_ID || 'admin',
     secretAccessKey: process.env.AWS_SECRET_ACCESS_KEY || 'password123',
