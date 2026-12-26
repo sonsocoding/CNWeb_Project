@@ -45,7 +45,8 @@ export class UploadService {
             return this.http.put(res.data.uploadUrl, fileToUpload, {
               headers: { 'Content-Type': fileToUpload.type }
             }).pipe(
-              map(() => res.data.key)
+              // The product form needs a full address: a bare key fails its URL check and breaks the preview.
+              map(() => res.data.publicUrl)
             );
           })
         );
