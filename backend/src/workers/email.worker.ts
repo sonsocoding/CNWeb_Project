@@ -100,6 +100,7 @@ async function handleMessage(
           otp: p.otp,
           expiresInMinutes: p.expiresInMinutes,
           shopName: p.shopName,
+          purpose: routingKey === EmailEvent.AUTH_FORGOT ? 'reset' : 'login',
         });
         await sendMail({ to: p.to, subject, html, text });
         break;
