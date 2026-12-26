@@ -12,7 +12,7 @@ BanDai Shop runs three product-retrieval methods in parallel and combines their 
 | --- | --- |
 | **Prefix matching** | Case-insensitive prefix matching on product names and accent-normalized titles supports Vietnamese queries with or without diacritics. |
 | **Trigram similarity** | PostgreSQL `pg_trgm` compares overlapping character triples and ranks fuzzy matches against the original and normalized titles. Product titles have a GIN trigram index. |
-| **Semantic retrieval** | Gemini `gemini-embedding-001` generates **768-dimensional, L2-normalized vectors**. Product indexing uses `RETRIEVAL_DOCUMENT`, queries use `RETRIEVAL_QUERY`, and pgvector searches by cosine similarity with a **0.65 score threshold**. |
+| **Semantic retrieval** | Gemini `gemini-embedding-001` generates **768-dimensional, L2-normalized vectors**. Product indexing uses `RETRIEVAL_DOCUMENT`, queries use `RETRIEVAL_QUERY`, and pgvector searches by cosine similarity with a **0.62 score threshold**. |
 
 The short-list search used by the chatbot combines the three result lists with **Reciprocal Rank Fusion (RRF)**. Each source contributes `1 / (50 + rank)` for a product, where the first result has rank 1. Products that rank well across several sources rise in the combined list. The paginated storefront search instead takes prefix matches first, then trigram matches, then vector hits, deduplicates them, and reapplies catalog filters before pagination. Lexical search still works when Gemini is unavailable.
 

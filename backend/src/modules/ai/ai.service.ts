@@ -2,7 +2,7 @@ import { GoogleGenAI } from '@google/genai';
 import { prisma } from '../../db';
 
 const VECTOR_SIZE = 768; // phải khớp vector(768) trong schema.prisma
-const SCORE_THRESHOLD = 0.65; // cosine similarity
+const SCORE_THRESHOLD = 0.62; // cosine similarity; câu tiếng Việt đúng đạt 0.62–0.69, câu lạc đề dưới 0.60
 const EMBEDDING_MODEL = 'gemini-embedding-001';
 
 function l2Normalize(values: number[]): number[] {
