@@ -45,6 +45,11 @@ export const authInterceptor: HttpInterceptorFn = (req, next) => {
       }
 
       return auth.refreshAccessTokenSingleFlight().pipe(
+        // Only a failed refresh ends the session; the retried request may fail for its own reasons.
+        catchError((refreshErr) => {
+          auth.logout({ reason: 'session_expired' });
+          return throwError(() => refreshErr);
+        }),
         switchMap((newToken) =>
           next(
             req.clone({
@@ -52,11 +57,7 @@ export const authInterceptor: HttpInterceptorFn = (req, next) => {
               setHeaders: { Authorization: `Bearer ${newToken}` },
             })
           )
-        ),
-        catchError((refreshErr) => {
-          auth.logout({ reason: 'session_expired' });
-          return throwError(() => refreshErr);
-        })
+        )
       );
     })
   );
