@@ -1,16 +1,9 @@
 import { GoogleGenAI } from '@google/genai';
-import { QdrantClient } from '@qdrant/js-client-rest';
+import { prisma } from '../../db';
 
-const COLLECTION_NAME = 'products';
-const VECTOR_SIZE = 768; // dùng outputDimensionality 768
+const VECTOR_SIZE = 768; // phải khớp vector(768) trong schema.prisma
+const SCORE_THRESHOLD = 0.65; // cosine similarity
 const EMBEDDING_MODEL = 'gemini-embedding-001';
-
-function getQdrantClient(): QdrantClient {
-  return new QdrantClient({
-    url: process.env.QDRANT_URL ?? 'http://localhost:6333',
-    apiKey: process.env.QDRANT_API_KEY,
-  });
-}
 
 function l2Normalize(values: number[]): number[] {
   let sumSq = 0;
@@ -36,26 +29,7 @@ async function generateEmbedding(text: string, taskType: 'RETRIEVAL_DOCUMENT' | 
 }
 
 /**
- * Tạo Qdrant collection nếu chưa tồn tại.
- * Gọi một lần trước khi upsert hàng loạt.
- */
-export async function initQdrant(): Promise<void> {
-  const qdrant = getQdrantClient();
-  const { collections } = await qdrant.getCollections();
-  const exists = collections.some((c) => c.name === COLLECTION_NAME);
-
-  if (!exists) {
-    await qdrant.createCollection(COLLECTION_NAME, {
-      vectors: { size: VECTOR_SIZE, distance: 'Cosine' },
-    });
-    console.log(`✅ Qdrant: collection "${COLLECTION_NAME}" has been created.`);
-  } else {
-    console.log(`ℹ️  Qdrant: collection "${COLLECTION_NAME}" already exists.`);
-  }
-}
-
-/**
- * Generate embedding and upsert a product into Qdrant.
+ * Generate embedding and store it on the product row.
  * Throw error if Gemini doesn't return vector (to let sync script count errors).
  */
 export async function upsertProductVector(product: {
@@ -79,42 +53,35 @@ export async function upsertProductVector(product: {
     throw new Error(`Cannot generate embedding for product ID ${product.id}`);
   }
 
-  const qdrant = getQdrantClient();
-  await qdrant.upsert(COLLECTION_NAME, {
-    wait: true,
-    points: [{ id: product.id, vector }],
-  });
+  await prisma.$executeRaw`
+    UPDATE "Product" SET embedding = ${JSON.stringify(vector)}::vector WHERE id = ${product.id}
+  `;
 }
 
 export async function deleteProductVector(productId: number): Promise<void> {
-  const qdrant = getQdrantClient();
-  await qdrant.delete(COLLECTION_NAME, {
-    wait: true,
-    points: [productId],
-  });
+  await prisma.$executeRaw`UPDATE "Product" SET embedding = NULL WHERE id = ${productId}`;
 }
 
 /**
- * Search vector database in Qdrant by keyword.
- * Return [] if Qdrant is not running, collection does not exist, or Gemini is not configured.
+ * Semantic search over product embeddings (pgvector cosine distance).
+ * Return [] if Gemini is not configured or the query fails.
  */
 export async function searchVectors(keyword: string, limit: number): Promise<{ id: number; score: number }[]> {
   try {
     const vector = await generateEmbedding(keyword, 'RETRIEVAL_QUERY');
     if (!vector.length) return [];
 
-    const qdrant = getQdrantClient();
-    const results = await qdrant.search(COLLECTION_NAME, {
-      vector,
-      limit,
-      score_threshold: 0.65,
-      with_payload: false,
-    });
-
-    return results
-      .filter((r) => typeof r.id === 'number')
-      .map((r) => ({ id: r.id as number, score: r.score }));
-  } catch {
+    const query = JSON.stringify(vector);
+    // shortcut: exact scan without an ANN index, add an HNSW index when products reach tens of thousands.
+    return await prisma.$queryRaw<{ id: number; score: number }[]>`
+      SELECT id, 1 - (embedding <=> ${query}::vector) AS score
+      FROM "Product"
+      WHERE embedding IS NOT NULL AND 1 - (embedding <=> ${query}::vector) >= ${SCORE_THRESHOLD}
+      ORDER BY embedding <=> ${query}::vector
+      LIMIT ${limit}
+    `;
+  } catch (err) {
+    console.warn('[AI] Vector search failed:', err);
     return [];
   }
 }

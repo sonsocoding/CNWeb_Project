@@ -27,7 +27,6 @@ jest.mock('../../../config/redis', () => ({
 
 jest.mock('../../ai/ai.service', () => ({
   searchVectors: jest.fn().mockResolvedValue([]),
-  initQdrant: jest.fn().mockResolvedValue(undefined),
   upsertProductVector: jest.fn().mockResolvedValue(undefined),
   deleteProductVector: jest.fn().mockResolvedValue(undefined),
 }));

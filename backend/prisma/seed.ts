@@ -1,6 +1,6 @@
 // import { PrismaClient } from '@prisma/client';
 // import process from 'process';
-// import { syncPostgresToQdrant } from '../src/scripts/sync-qdrant';
+// import { syncProductEmbeddings } from '../src/scripts/sync-embeddings';
 
 // const prisma = new PrismaClient();
 
@@ -417,9 +417,9 @@
 //   console.log(`   ⭐ Reviews   : ${totalFeedbacks} (60% positive / 25% neutral / 15% negative)`);
 //   console.log(`   🛠️  Plans     : ${totalActionPlans} action plans generated for admin to review`);
 
-//   // ── 10. SYNC VECTORS TO QDRANT ───────────────────────────────────────────────
-//   console.log('\n🤖 Bắt đầu đồng bộ vector AI sang Qdrant...');
-//   await syncPostgresToQdrant();
+//   // ── 10. SYNC VECTORS TO PGVECTOR ───────────────────────────────────────────────
+//   console.log('\n🤖 Bắt đầu đồng bộ vector AI sang pgvector...');
+//   await syncProductEmbeddings();
 // }
 
 // main()
@@ -432,7 +432,7 @@
 import { PrismaClient } from '@prisma/client';
 import bcrypt from 'bcrypt';
 import process from 'process';
-import { syncPostgresToQdrant } from '../src/scripts/sync-qdrant';
+import { syncProductEmbeddings } from '../src/scripts/sync-embeddings';
 
 const delay = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
@@ -1005,8 +1005,8 @@ async function main() {
   console.log(`   ⭐ Reviews     : ${totalFeedbacks} feedbacks`);
   console.log(`   🛠️  Plans       : ${totalActionPlans} action plans`);
 
-  console.log('\n🤖 Syncing vectors to Qdrant...');
-  await syncPostgresToQdrant();
+  console.log('\n🤖 Syncing vectors to pgvector...');
+  await syncProductEmbeddings();
 }
 
 main()

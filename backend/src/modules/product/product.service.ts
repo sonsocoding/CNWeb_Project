@@ -332,8 +332,8 @@ export async function searchSmartHybridList(query: {
 
 /**
  * Hybrid Search (RRF) specifically for User's navbar.
- * Run parallel Postgres full-text + Qdrant vector, mix scores by RRF, return top `limit` results.
- * If Qdrant is empty or not connected, fallback to Postgres results completely.
+ * Run parallel Postgres full-text + pgvector, mix scores by RRF, return top `limit` results.
+ * If vector search returns nothing, fallback to Postgres results completely.
  */
 export async function searchSmartHybrid(keyword: string, limit = 5): Promise<SmartSearchProduct[]> {
   const q = keyword.trim();
@@ -377,7 +377,7 @@ export async function searchSmartHybrid(keyword: string, limit = 5): Promise<Sma
     `
     .catch(() => []);
 
-  // 3) VECTOR DB (Qdrant) — highest priority at the end
+  // 3) VECTOR (pgvector) — highest priority at the end
   const vectorPromise = aiService.searchVectors(q, candidateSize);
 
   const [prefixResults, trigramResults, vectorResults] = await Promise.all([
@@ -467,7 +467,7 @@ export async function createProduct(body: {
     include: { category: { select: { id: true, name: true } } },
   });
 
-  // Auto-sync Qdrant when product is AVAILABLE
+  // Auto-sync the embedding when product is AVAILABLE
   if (p.status === 'AVAILABLE') {
     await publishProductVectorSync({
       productId: p.id,
@@ -521,7 +521,7 @@ export async function updateProduct(
     include: { category: { select: { id: true, name: true } } },
   });
 
-  // Auto-sync Qdrant when status changes
+  // Auto-sync the embedding when status changes
   const prevStatus = existing.status as ProductStatus;
   const nextStatus = p.status as ProductStatus;
 
@@ -545,7 +545,7 @@ export async function updateProduct(
       await aiService.deleteProductVector(p.id);
     }
   } catch (err) {
-    console.error('[Qdrant] Error syncing AI vector database:', err);
+    console.error('[Vector] Error syncing AI vector database:', err);
   }
 
   const data = mapProduct(p);
@@ -563,9 +563,6 @@ export async function updateProduct(
 
 export async function deleteProduct(id: number) {
   await prisma.product.delete({ where: { id } });
-
-  // Delete vector DB in Qdrant
-  aiService.deleteProductVector(id).catch((err) => console.warn('[Qdrant] Delete on product delete failed:', err));
 
   // Best-effort cache invalidation.
   try {

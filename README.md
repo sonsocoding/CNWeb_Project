@@ -12,9 +12,9 @@ BanDai Shop runs three product-retrieval methods in parallel and combines their 
 | --- | --- |
 | **Prefix matching** | Case-insensitive prefix matching on product names and accent-normalized titles supports Vietnamese queries with or without diacritics. |
 | **Trigram similarity** | PostgreSQL `pg_trgm` compares overlapping character triples and ranks fuzzy matches against the original and normalized titles. Product titles have a GIN trigram index. |
-| **Semantic retrieval** | Gemini `gemini-embedding-001` generates **768-dimensional, L2-normalized vectors**. Product indexing uses `RETRIEVAL_DOCUMENT`, queries use `RETRIEVAL_QUERY`, and Qdrant searches by cosine similarity with a **0.65 score threshold**. |
+| **Semantic retrieval** | Gemini `gemini-embedding-001` generates **768-dimensional, L2-normalized vectors**. Product indexing uses `RETRIEVAL_DOCUMENT`, queries use `RETRIEVAL_QUERY`, and pgvector searches by cosine similarity with a **0.65 score threshold**. |
 
-The short-list search used by the chatbot combines the three result lists with **Reciprocal Rank Fusion (RRF)**. Each source contributes `1 / (50 + rank)` for a product, where the first result has rank 1. Products that rank well across several sources rise in the combined list. The paginated storefront search instead takes prefix matches first, then trigram matches, then vector hits, deduplicates them, and reapplies catalog filters before pagination. Lexical search still works when Gemini or Qdrant is unavailable.
+The short-list search used by the chatbot combines the three result lists with **Reciprocal Rank Fusion (RRF)**. Each source contributes `1 / (50 + rank)` for a product, where the first result has rank 1. Products that rank well across several sources rise in the combined list. The paginated storefront search instead takes prefix matches first, then trigram matches, then vector hits, deduplicates them, and reapplies catalog filters before pagination. Lexical search still works when Gemini is unavailable.
 
 Product creation and updates queue vector synchronization through RabbitMQ. The AI worker upserts or removes vectors as product availability changes. A separate backfill indexes existing products. Storefront best sellers use a separate ranking based on quantities sold in completed orders. [Product search](backend/src/modules/product/product.service.ts) · [Vector service](backend/src/modules/ai/ai.service.ts)
 
@@ -47,10 +47,10 @@ Use Node.js, npm, and Docker with Compose v2 or newer. The local setup was verif
 
 ### 1. Start infrastructure
 
-From the repository root, start PostgreSQL, Redis, RabbitMQ, Qdrant, MinIO, and Mailpit.
+From the repository root, start PostgreSQL, Redis, RabbitMQ, MinIO, and Mailpit.
 
 ```sh
-docker compose up -d postgres redis rabbitmq qdrant minio minio-create-bucket mailpit
+docker compose up -d postgres redis rabbitmq minio minio-create-bucket mailpit
 docker compose ps -a
 ```
 
@@ -98,7 +98,7 @@ Wait for both workers to report that they are consuming queues before testing em
 | Storefront | [localhost:4200](http://localhost:4200/) |
 | Admin dashboard | [localhost:4200/admin/dashboard](http://localhost:4200/admin/dashboard) |
 | Backend API | [Health check](http://localhost:3000/api/health) · [Swagger](http://localhost:3000/api-docs) |
-| Service consoles | [Mailpit](http://localhost:8025/) · [RabbitMQ](http://localhost:15672/) · [Qdrant](http://localhost:6333/dashboard) · [MinIO](http://localhost:9003/) |
+| Service consoles | [Mailpit](http://localhost:8025/) · [RabbitMQ](http://localhost:15672/) · [MinIO](http://localhost:9003/) |
 
 ### Local demo accounts
 
@@ -115,7 +115,7 @@ Use separate credentials for any hosted demo. To try registration or OTP locally
 
 The local stack provides the storefront, admin UI, database, queues, image storage and test email. Gemini and VNPay Sandbox require credentials supplied separately by each developer.
 
-- **Gemini** — Add `GEMINI_API_KEY` to `backend/.env`, restart the API and AI worker, then run `npx ts-node src/scripts/sync-qdrant.ts` from `backend/` to index products. Confirm the admin `use_gemini` setting is enabled. The key enables chat, AI review analysis, description generation and embeddings. Backfill the vector collection to demo semantic search with seeded products.
+- **Gemini** — Add `GEMINI_API_KEY` to `backend/.env`, restart the API and AI worker, then run `npx ts-node src/scripts/sync-embeddings.ts` from `backend/` to index products. Confirm the admin `use_gemini` setting is enabled. The key enables chat, AI review analysis, description generation and embeddings. Backfill the product embeddings to demo semantic search with seeded products.
 - **VNPay Sandbox** — Add `VNP_TMN_CODE` and `VNP_HASH_SECRET` to `backend/.env` and restart the API. Keep `VNP_URL` set to the sandbox gateway and `VNP_RETURN_URL` set to [`http://localhost:4200/checkout/result`](http://localhost:4200/checkout/result). Testing server-to-server IPN also requires a registered public HTTPS callback at `/api/payments/vnpay/ipn`. The [local setup guide](docs/LOCAL_SETUP.md#enable-external-integrations-later) covers the credential-free development confirmation and remaining provider checks.
 
 Keep provider credentials in the ignored environment file. Stop the app processes with Ctrl+C and run `docker compose stop` from the root to retain local data.

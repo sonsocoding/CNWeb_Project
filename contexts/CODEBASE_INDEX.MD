@@ -18,9 +18,9 @@ Demo scope — 5 working days, 2 developers.
 |-------|-------------------|-------------------------|
 | **Frontend** | Angular 17+ standalone, Tailwind, SCSS | AWS S3 + CloudFront CDN |
 | **Backend** | Node.js 20, Express 5, TS, Prisma | AWS EC2 (PM2 managed cluster: API + workers) |
-| **Database** | PostgreSQL 16 (pg_trgm extension) | Neon (Serverless PostgreSQL) |
+| **Database** | PostgreSQL 16 (pg_trgm, vector) | Neon (Serverless PostgreSQL) |
 | **Cache / State** | Redis 7 (local container) | Upstash (Serverless Redis) |
-| **AI / Search** | Google Gemini API + local Qdrant | Google Gemini API + Qdrant Cloud |
+| **AI / Search** | Google Gemini API + pgvector | Google Gemini API + pgvector |
 | **Email** | Nodemailer + Mailpit | Google Mail Service (SMTP) |
 | **Storage** | MinIO (local S3-compatible) | AWS S3 (with CloudFront CDN planned) |
 | **Message Broker** | RabbitMQ 3 (local container) | RabbitMQ 3 (Docker co-located on AWS EC2) |

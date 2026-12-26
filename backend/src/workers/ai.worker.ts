@@ -9,7 +9,7 @@ if (process.env.NODE_ENV === 'production' && fs.existsSync('.env.production')) {
 }
 import { connect, type Channel, type ChannelModel } from 'amqplib';
 import { prisma } from '../db';
-import { initQdrant, upsertProductVector } from '../modules/ai/ai.service';
+import { upsertProductVector } from '../modules/ai/ai.service';
 import { analyzeFeedback } from '../modules/ai/feedback/feedback-analyzer';
 import {
   AiEvent,
@@ -59,12 +59,11 @@ async function setupChannel(conn: ChannelModel): Promise<Channel> {
   return ch;
 }
 
-// ── Handler: Qdrant Vector Sync ────────────────────────────────
+// ── Handler: Product Vector Sync ────────────────────────────────
 
 async function handleProductVectorSync(payload: ProductVectorSyncPayload): Promise<void> {
   console.log(`[AiWorker] Syncing vector for product #${payload.productId}: ${payload.name}`);
 
-  await initQdrant();
   await upsertProductVector({
     id: payload.productId,
     name: payload.name,

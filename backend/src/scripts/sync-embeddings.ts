@@ -4,24 +4,15 @@ import * as aiService from '../modules/ai/ai.service';
 
 const delay = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
-export async function syncPostgresToQdrant() {
-  console.log('🚀 Start syncing data from PostgreSQL to Qdrant...');
-
-  // 1. Create collection if not exists
-  try {
-    await aiService.initQdrant();
-  } catch (err) {
-    const msg = err instanceof Error ? err.message : String(err);
-    console.warn(`⚠️  Qdrant unavailable, skipping vector sync: ${msg}`);
-    return; // thoát nhẹ nhàng, không crash seed
-  }
+export async function syncProductEmbeddings() {
+  console.log('🚀 Start syncing data to product embeddings...');
 
   if (!process.env.GEMINI_API_KEY?.trim()) {
-    console.log('Qdrant collection is ready. Set GEMINI_API_KEY to backfill product vectors.');
+    console.log('Set GEMINI_API_KEY to backfill product vectors.');
     return;
   }
 
-  // 2. Get all AVAILABLE products from Postgres
+  // 1. Get all AVAILABLE products from Postgres
   const products = await prisma.product.findMany({
     where: { status: 'AVAILABLE' },
     select: { id: true, name: true, description: true, category: { select: { name: true } } },
@@ -34,7 +25,7 @@ export async function syncPostgresToQdrant() {
     return;
   }
 
-  // 3. Upsert each product, wait 500ms between each to avoid Gemini rate limit
+  // 2. Upsert each product, wait 500ms between each to avoid Gemini rate limit
   let successCount = 0;
   let errorCount = 0;
 
@@ -62,17 +53,17 @@ export async function syncPostgresToQdrant() {
   console.log(`📊 Success: ${successCount} | Failure: ${errorCount}`);
 }
 
-// Run independently: npx ts-node src/scripts/sync-qdrant.ts
+// Run independently: npx ts-node src/scripts/sync-embeddings.ts
 if (require.main === module) {
   const shutdown = async (signal: string) => {
-    console.log(`\n[SyncQdrant] Received ${signal} — disconnecting...`);
+    console.log(`\n[SyncEmbeddings] Received ${signal} — disconnecting...`);
     await prisma.$disconnect();
     process.exit(0);
   };
   process.on('SIGTERM', () => void shutdown('SIGTERM'));
   process.on('SIGINT', () => void shutdown('SIGINT'));
 
-  syncPostgresToQdrant()
+  syncProductEmbeddings()
     .catch((err) => {
       console.error(err);
       process.exitCode = 1;
