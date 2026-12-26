@@ -124,7 +124,21 @@ The System Logs screen reads database records, while new HTTP request logs curre
 
 ## Deployment
 
-The team will set up a hosted demo later and add the deployment instructions and public demo link here.
+Demo: <https://cnweb-project.vercel.app> (the backend sleeps when idle, so the first request can take about a minute).
+
+A push or merge into `main` deploys automatically: Vercel builds the frontend, and [the deploy workflow](.github/workflows/deploy.yml) asks Render to rebuild the backend. It needs the repository secret `RENDER_DEPLOY_HOOK`.
+
+### Before you push or open a PR
+
+Deployment does **not** run the tests, so run them yourself:
+
+```bash
+cd backend && npm test && npm run build
+```
+
+```bash
+cd frontend && npm run build
+```
 
 ## Project documentation
 
