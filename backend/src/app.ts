@@ -82,10 +82,12 @@ app.use(cors({
 // ensureRedisConnected() lazily — the first request triggers the connection,
 // and subsequent calls reuse the open client.
 // ─────────────────────────────────────────────────────────────────────────────
-function createRateLimitStore(): RedisStore | undefined {
+// Each limiter needs its own prefix: a shared one counts every /api request against the AI and auth limits.
+function createRateLimitStore(prefix: string): RedisStore | undefined {
   if (process.env.NODE_ENV !== 'production') return undefined; // MemoryStore default for dev
   try {
     return new RedisStore({
+      prefix,
       // rate-limit-redis calls sendCommand for every request.
       // We wrap it to lazily ensure Redis is connected first.
       sendCommand: async (...args: string[]) => {
@@ -102,10 +104,10 @@ function createRateLimitStore(): RedisStore | undefined {
 
 const globalLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
-  max: process.env.NODE_ENV === 'production' ? 150 : 10_000,
+  max: process.env.NODE_ENV === 'production' ? 300 : 10_000,
   standardHeaders: true,
   legacyHeaders: false,
-  store: createRateLimitStore(),
+  store: createRateLimitStore('rl:api:'),
   skip: (req) => {
     if (process.env.NODE_ENV !== 'production') {
       return true;
@@ -122,10 +124,10 @@ const globalLimiter = rateLimit({
 
 const aiRateLimiter = rateLimit({
   windowMs: 15 * 60 * 1000, // 15 minutes window
-  max: process.env.NODE_ENV === 'production' ? 10 : 100, // Max 10 requests per 15 minutes per IP
+  max: process.env.NODE_ENV === 'production' ? 60 : 100, // per IP; a demo shares few IPs
   standardHeaders: true,
   legacyHeaders: false,
-  store: createRateLimitStore(),
+  store: createRateLimitStore('rl:ai:'),
   skip: (req) => {
     if (process.env.NODE_ENV !== 'production') return true;
     const ip = req.ip || req.socket.remoteAddress || '';
@@ -142,7 +144,7 @@ const authRateLimiter = rateLimit({
   max: process.env.NODE_ENV === 'production' ? 20 : 100, // Max 20 authentication attempts per 15 mins
   standardHeaders: true,
   legacyHeaders: false,
-  store: createRateLimitStore(),
+  store: createRateLimitStore('rl:auth:'),
   skip: (req) => {
     if (process.env.NODE_ENV !== 'production') return true;
     const ip = req.ip || req.socket.remoteAddress || '';
