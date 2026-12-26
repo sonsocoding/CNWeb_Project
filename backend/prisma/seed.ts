@@ -525,12 +525,12 @@ function generateOrderDates(totalOrders: number): Date[] {
 
 async function main() {
   console.log('🌱 Starting RICH E-commerce database seeding — 2 YEAR (VND)...');
-  const ADMIN_PASSWORD_HASH = '$2b$10$KL6Eu3/ZrUS8kIJ26jwqLOdnqNpVZ2z6eqvd9SlbdjXsX5LxtjKoy';
   const databaseHost = new URL(process.env.DATABASE_URL ?? '').hostname;
   const localDemo = process.env.NODE_ENV !== 'production' &&
     ['localhost', '127.0.0.1', '[::1]'].includes(databaseHost);
-  const adminPassword = localDemo ? await bcrypt.hash('admin123@', 10) : ADMIN_PASSWORD_HASH;
-  const customerPassword = localDemo ? await bcrypt.hash('user123@', 10) : null;
+  // Public demo passwords (documented in README). Every customer shares one.
+  const adminPassword = await bcrypt.hash('admin123@!', 10);
+  const customerPassword = await bcrypt.hash('user123@!', 10);
 
   // ── 1. CLEANUP ──────────────────────────────────────────────────────────────
   await prisma.$executeRawUnsafe(`
@@ -642,7 +642,7 @@ async function main() {
           phone: c.phone,
           streetAddress: c.address,
           fullAddress: c.address,
-          password: index === 0 && customerPassword ? customerPassword : 'hashed_pw',
+          password: customerPassword,
           role: 'USER',
         },
       }),

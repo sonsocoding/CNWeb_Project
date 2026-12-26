@@ -106,8 +106,8 @@ The seed creates these accounts when the database host is loopback and `NODE_ENV
 
 | Role | Email | Local demo password |
 | --- | --- | --- |
-| Admin | `admin@gmail.com` | `admin123@` |
-| Customer | `user@gmail.com` | `user123@` |
+| Admin | `admin@gmail.com` | `admin123@!` |
+| Customer | `user@gmail.com` | `user123@!` |
 
 Use separate credentials for any hosted demo. To try registration or OTP locally, open the message in [Mailpit](http://localhost:8025/).
 
