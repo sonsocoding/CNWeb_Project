@@ -84,7 +84,7 @@ The output MUST strictly follow this JSON Schema. Pay special attention: values 
         "queries": {
           "type": "array",
           "items": { "type": "string" },
-          "description": "Array of search keywords when intent is SEARCH_PRODUCTS."
+          "description": "Array of search keywords when intent is SEARCH_PRODUCTS. The catalogue is in English: translate generic product types (điện thoại = smartphone, tai nghe = headphone) and keep prices out."
         },
         "minPrice": {
           "type": "number",
