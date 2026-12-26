@@ -180,12 +180,12 @@ let _cleanupHandle: { stop: () => void } | null = null;
 let _feedbackSweeperHandle: { stop: () => void } | null = null;
 
 _cleanupHandle = startReservationCleanupLoop({
-  intervalMs: 5_000,
+  intervalMs: 30_000, // 30s thay vì 5s để tiết kiệm lệnh Redis (Upstash free)
   batchSize: 100,
 });
 
 _feedbackSweeperHandle = startFeedbackSweeperLoop({
-  intervalMs: 30_000, // Quét mỗi 30 giây
+  intervalMs: 5 * 60_000, // Chỉ cứu feedback kẹt quá 30 phút, không cần quét dày
   batchSize: 50,
 });
 
