@@ -44,7 +44,25 @@ function transport(): nodemailer.Transporter {
   return _transport;
 }
 
+/** HTTPS relay (scripts/mail-relay.gs), for hosts that block SMTP ports. */
+async function sendViaWebhook(url: string, input: SendMailInput): Promise<void> {
+  const res = await fetch(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ ...input, secret: requiredEnv('MAIL_WEBHOOK_SECRET') }),
+    signal: AbortSignal.timeout(30_000),
+  });
+  // Apps Script answers 200 with an HTML page on many failures, so only its own "ok" counts.
+  const text = await res.text();
+  if (!/^\{"ok":true\}/.test(text)) {
+    throw new Error(`Mail relay failed (HTTP ${res.status}): ${text.slice(0, 200)}`);
+  }
+}
+
 export async function sendMail(input: SendMailInput): Promise<void> {
+  const webhook = process.env.MAIL_WEBHOOK_URL?.trim();
+  if (webhook) return sendViaWebhook(webhook, input);
+
   const from = process.env.MAIL_FROM?.trim() || 'no-reply@localhost';
   await transport().sendMail({
     from,
