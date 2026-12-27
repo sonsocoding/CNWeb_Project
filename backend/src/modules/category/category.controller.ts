@@ -38,7 +38,7 @@ export async function updateCategory(req: Request, res: Response, next: NextFunc
       return;
     }
     const { name } = req.body as UpdateBody;
-    const data = await categoryService.updateCategory(id, name!);
+    const data = await categoryService.updateCategory(id, name);
     res.json(success(data));
   } catch (err) {
     next(err);
