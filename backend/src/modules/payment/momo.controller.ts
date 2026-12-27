@@ -104,7 +104,14 @@ async function syncOrder(momoOrderId: string) {
       where: { id, status: 'PENDING', paymentStatus: 'PENDING' },
       data: { paymentStatus: 'PAID' },
     });
-    if (count) await cartService.clearCart(order.userId).catch(() => undefined);
+    // count guards against sending twice when the IPN and the return page both arrive.
+    if (count) {
+      await cartService.clearCart(order.userId).catch(() => undefined);
+      await orderService
+        .getAdminOrder(id)
+        .then(orderService.sendOrderPlacedEmail)
+        .catch((e) => console.error('[MoMo] order email failed:', e));
+    }
     return { ...order, paymentStatus: 'PAID' as const };
   }
   if (result.resultCode !== 0 && !IN_PROGRESS.includes(result.resultCode)) {

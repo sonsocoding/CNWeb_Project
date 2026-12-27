@@ -27,16 +27,19 @@ describe('momo payment', () => {
     jest.mocked(prisma.order.findUnique).mockResolvedValue(order as never);
     jest.mocked(prisma.order.updateMany).mockResolvedValue({ count: 1 });
     jest.mocked(cartService.clearCart).mockResolvedValue(undefined);
+    jest.mocked(orderService.getAdminOrder).mockResolvedValue({ id: 5 } as never);
   });
 
   it('marks the order paid only when MoMo confirms the full amount', async () => {
     expect((await verify({ resultCode: 0, amount: 2000 })).order.paymentStatus).toBe('PAID');
     expect(cartService.clearCart).toHaveBeenCalledWith(7);
+    expect(orderService.sendOrderPlacedEmail).toHaveBeenCalledTimes(1);
   });
 
   it('does not mark it paid for a smaller amount', async () => {
     await verify({ resultCode: 0, amount: 1000 });
     expect(prisma.order.updateMany).not.toHaveBeenCalled();
+    expect(orderService.sendOrderPlacedEmail).not.toHaveBeenCalled();
   });
 
   it('cancels the order when the payment failed', async () => {

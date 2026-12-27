@@ -145,6 +145,34 @@ function mergeItems(
   return [...map.entries()].map(([productId, quantity]) => ({ productId, quantity }));
 }
 
+/** Sent when an order is placed; online payments call this once the money arrives. */
+export function sendOrderPlacedEmail(order: {
+  id: number;
+  total: number;
+  user: { email: string; name: string | null } | null;
+  items: Array<{ name: string; quantity: number }>;
+}): void {
+  const { user } = order;
+  if (!user?.email) return;
+  const clientUrl = process.env.CLIENT_URL?.trim() || 'http://localhost:4200';
+  const orderUrl = `${clientUrl}/orders/${order.id}`;
+  const customerName = user.name?.trim() || 'there';
+  const totalVnd = new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(order.total);
+
+  void StoreSettingService.getSetting().then(async (setting) => {
+    const shopName = setting?.name?.trim() || 'Shop';
+    await publishOrderPlacedEmail({
+      to: user.email,
+      customerName,
+      orderId: order.id,
+      orderUrl,
+      items: order.items.map((it) => ({ name: it.name, quantity: it.quantity })),
+      totalVnd,
+      shopName,
+    });
+  }).catch((err) => console.error('[Order] Failed to publish order placed email:', err));
+}
+
 export async function createOrder(body: {
   userId: number;
   items: Array<{ productId: number; quantity: number }>;
@@ -221,25 +249,8 @@ export async function createOrder(body: {
     return mapOrderFull(order, new Set());
   });
 
-  if (result.user?.email) {
-    const clientUrl = process.env.CLIENT_URL?.trim() || 'http://localhost:4200';
-    const orderUrl = `${clientUrl}/orders/${result.id}`;
-    const customerName = result.user.name?.trim() || 'there';
-    const totalVnd = new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(result.total);
-
-    void StoreSettingService.getSetting().then(async (setting) => {
-      const shopName = setting?.name?.trim() || 'Shop';
-      await publishOrderPlacedEmail({
-        to: result.user.email,
-        customerName,
-        orderId: result.id,
-        orderUrl,
-        items: result.items.map((it) => ({ name: it.name, quantity: it.quantity })),
-        totalVnd,
-        shopName,
-      });
-    }).catch((err) => console.error('[Order] Failed to publish order placed email:', err));
-  }
+  // A MoMo order is not placed until it is paid (momo.controller).
+  if (body.paymentMethod !== 'MOMO') sendOrderPlacedEmail(result);
 
   return result;
 }
