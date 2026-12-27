@@ -20,7 +20,13 @@ const config = () => ({
   partnerCode: process.env.MOMO_PARTNER_CODE || 'MOMO',
   accessKey: process.env.MOMO_ACCESS_KEY || 'F8BBA842ECF85',
   secretKey: process.env.MOMO_SECRET_KEY || 'K951B6PE1waDMi640xX08PD3vg6EkVlz',
-  endpoint: process.env.MOMO_ENDPOINT || 'https://test-payment.momo.vn/v2/gateway/api',
+  // MoMo's sandbox refuses connections from Render, so there the calls go through
+  // the frontend's /momo-sandbox rewrite (frontend/vercel.json).
+  endpoint:
+    process.env.MOMO_ENDPOINT ||
+    (process.env.RENDER
+      ? `${(process.env.CLIENT_URL || '').trim().replace(/\/$/, '')}/momo-sandbox`
+      : 'https://test-payment.momo.vn/v2/gateway/api'),
 });
 
 /** 1000: waiting for the customer; 7000/7002: processing; 9000: authorized, not captured yet. */
