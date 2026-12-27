@@ -24,7 +24,7 @@ type VerifyPayload = {
           <div class="flex flex-col items-center justify-center py-8">
             <div class="h-12 w-12 animate-spin rounded-full border-4 border-green-100 border-t-green-600"></div>
             <p class="mt-6 animate-pulse text-sm font-medium text-gray-500">
-              Confirming payment with VNPay...
+              Confirming your payment...
             </p>
           </div>
         } @else if (success()) {
@@ -158,11 +158,12 @@ export class CheckoutResultComponent {
     }
 
     const qs = window.location.search || '';
+    const gateway = new URLSearchParams(qs).has('partnerCode') ? 'momo' : 'vnpay';
     timer(0, this.pollIntervalMs)
       .pipe(
         take(this.maxPollAttempts),
         switchMap((attempt) =>
-          this.http.get<ApiSuccess<VerifyPayload>>(`${environment.apiUrl}/api/payments/vnpay/verify${qs}`).pipe(
+          this.http.get<ApiSuccess<VerifyPayload>>(`${environment.apiUrl}/api/payments/${gateway}/verify${qs}`).pipe(
             map((r) => {
               if (!r.success) throw new Error(r.message);
               return { attempt, data: r.data };

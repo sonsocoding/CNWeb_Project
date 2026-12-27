@@ -209,6 +209,15 @@ type CacheEntry = { data: CartPricingData; ts: number };
 
               <button
                 type="button"
+                (click)="payWithMomo()"
+                [disabled]="paying() || loading() || items().length === 0 || !isAuthenticated() || !hasAddress() || !hasPhone()"
+                class="mt-3 flex w-full items-center justify-center rounded-sm border border-[#a50064] bg-[#a50064] px-4 py-3 text-base font-bold text-white shadow-sm transition-colors hover:bg-[#8a0053] focus:outline-none focus:ring-2 focus:ring-[#a50064] focus:ring-offset-2 disabled:cursor-not-allowed disabled:border-gray-300 disabled:bg-gray-100 disabled:text-gray-500"
+              >
+                {{ paying() ? 'Processing...' : 'Pay with MoMo' }}
+              </button>
+
+              <button
+                type="button"
                 (click)="confirmAndPay()"
                 [disabled]="paying() || loading() || items().length === 0 || !isAuthenticated() || !hasAddress() || !hasPhone()"
                 class="mt-3 flex w-full items-center justify-center gap-2 rounded-sm border border-gray-900 bg-white px-4 py-3 text-base font-bold text-gray-900 shadow-sm transition-colors hover:bg-gray-100 focus:outline-none focus:ring-2 focus:ring-gray-900 focus:ring-offset-2 disabled:cursor-not-allowed disabled:border-gray-300 disabled:bg-gray-100 disabled:text-gray-500"
@@ -237,7 +246,7 @@ type CacheEntry = { data: CartPricingData; ts: number };
                 <svg class="h-3 w-3" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                   <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/>
                 </svg>
-                Pay when you receive it, or online via VNPay
+                Pay when you receive it, or online via MoMo or VNPay
               </p>
             </div>
           </div>
@@ -335,6 +344,27 @@ export class CheckoutComponent implements OnInit {
         },
         error: (e: HttpErrorResponse) => {
           this.toast.show(e.error?.message ?? e.message ?? 'Failed to place order', 'error');
+          this.paying.set(false);
+        },
+      });
+  }
+
+  payWithMomo(): void {
+    if (!this.canSubmit()) return;
+    this.paying.set(true);
+    this.http
+      .post<ApiSuccess<{ paymentUrl: string }>>(`${environment.apiUrl}/api/payments/momo/create`, {
+        txnRef: this.txnRef,
+        shippingAddress: this.shippingAddress.trim(),
+      })
+      .subscribe({
+        next: (r) => {
+          // The server replaced any earlier VNPay order for this checkout.
+          this.clearOrderIdBestEffort();
+          window.location.href = r.data.paymentUrl;
+        },
+        error: (e: HttpErrorResponse) => {
+          this.toast.show(e.error?.message ?? e.message ?? 'Failed to start payment', 'error');
           this.paying.set(false);
         },
       });

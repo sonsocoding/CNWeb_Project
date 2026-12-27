@@ -35,6 +35,7 @@ Product creation and updates queue vector synchronization through RabbitMQ. The 
 - **Storefront and operations.** The storefront includes catalog filters, carts, checkout, order tracking, and reviews. The admin dashboard manages products, categories, stock, and order fulfillment, and includes revenue comparison and PDF reports.
 - **Authentication and roles.** Email verification, OTP and password reset, role-based authorization, short-lived JWTs, rotating refresh cookies, and Redis-backed session state.
 - **Concurrent checkout.** Redis Lua scripts atomically reserve inventory with expiry and avoid counting the same reservation twice. A Redis lease coordinates expiry cleanup, and PostgreSQL transactions conditionally decrement stock. Cancellation and failure paths can restore inventory.
+- **Payments.** Cash on delivery and MoMo sandbox; MoMo results are confirmed with MoMo's query API before an order is marked paid.
 - **VNPay and order audit.** HMAC-signed payment URLs, browser return handling, verified IPN with amount checks and duplicate detection, stored transactions, and an order event timeline.
 - **Background work and recovery.** Durable RabbitMQ queues process product indexing, feedback, and email. The AI worker uses prefetch 1, manual acknowledgments, and a dead-letter queue for failures. A scheduled sweeper republishes stale pending feedback jobs.
 - **Object storage.** Admin image uploads go directly to MinIO or S3 using presigned PUT URLs. The local stack also includes Mailpit for verification, OTP, and order email testing.
@@ -110,6 +111,23 @@ The seed creates these accounts when the database host is loopback and `NODE_ENV
 | Customer | `user@gmail.com` | `user123@!` |
 
 Use separate credentials for any hosted demo. To try registration or OTP locally, open the message in [Mailpit](http://localhost:8025/).
+
+## Test payments with MoMo
+
+Choose **Pay with MoMo** at checkout. It works locally and on the hosted demo with no setup: the backend defaults to [MoMo's published sandbox keys](https://github.com/momo-wallet/payment). No real money moves.
+
+On MoMo's page, pick **Visa/Master/JCB** and enter:
+
+| Field | Value |
+| --- | --- |
+| Card number | `4111 1111 1111 1111` |
+| Expiry / CVC | `05/30` / `111` |
+| Name / phone | `NGUYEN VAN A` / `0987654321` |
+
+- MoMo also documents the test ATM card `9704 0000 0000 0018` (`03/07`, `NGUYEN VAN A`), but the sandbox rejected it when tried in December 2026.
+- Paying from the MoMo wallet needs MoMo's test app and a test account (not tried).
+- Keep test orders small; MoMo limits the amount per transaction.
+- To use your own merchant keys, set `MOMO_PARTNER_CODE`, `MOMO_ACCESS_KEY` and `MOMO_SECRET_KEY` in the backend environment.
 
 ## Local integrations still to configure
 
