@@ -47,12 +47,12 @@ describe('upsertItemWithStock', () => {
     await expect(put(1)).rejects.toMatchObject({ status: 409 });
   });
 
-  it('cancels unpaid VNPay orders but not cash orders after a cart change', async () => {
+  it('cancels unpaid online-payment orders but not cash orders after a cart change', async () => {
     db.order.findMany.mockResolvedValue([{ id: 42 }]);
     cancelOrderSystem.mockResolvedValue({});
     await put(1);
     await new Promise((resolve) => setImmediate(resolve));
-    expect(db.order.findMany.mock.calls[0][0].where).toEqual({ userId: 7, status: 'PENDING', paymentStatus: 'PENDING', paymentMethod: 'VNPAY' });
+    expect(db.order.findMany.mock.calls[0][0].where).toEqual({ userId: 7, status: 'PENDING', paymentStatus: 'PENDING', paymentMethod: { in: ['VNPAY', 'MOMO'] } });
     expect(cancelOrderSystem).toHaveBeenCalledWith(42);
   });
 });

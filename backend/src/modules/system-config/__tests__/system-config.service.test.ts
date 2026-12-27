@@ -52,7 +52,7 @@ describe('saving settings', () => {
 
   it('keeps the current secret when the mask is sent back', async () => {
     await config.updateConfig('gemini_api_key', config.MASKED_SECRET);
-    await config.bulkUpdateConfigs([{ key: 'vnp_hash_secret', value: config.MASKED_SECRET }]);
+    await config.bulkUpdateConfigs([{ key: 'gemini_api_key', value: config.MASKED_SECRET }]);
     expect(systemConfig.upsert).not.toHaveBeenCalled();
   });
 
@@ -67,7 +67,6 @@ describe('saving settings', () => {
     ['idle_timeout_seconds', '59'],
     ['checkout_reservation_ttl_seconds', '3601'],
     ['use_gemini', 'yes'],
-    ['vnp_return_url', 'not a url'],
     ['unknown_key', '1'],
   ])('rejects %s = %s', async (key, value) => {
     await expect(config.updateConfig(key, value)).rejects.toMatchObject({ status: 400 });

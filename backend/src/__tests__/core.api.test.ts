@@ -87,11 +87,10 @@ describe('access control', () => {
     ['get', '/api/orders/me/1'],
     ['patch', '/api/orders/me/1/cancel'],
     ['post', '/api/payments/cod'],
-    ['post', '/api/payments/vnpay/create'],
-    ['post', '/api/payments/vnpay/reserve'],
-    ['post', '/api/payments/vnpay/init'],
-    ['post', '/api/payments/vnpay/pay'],
-    ['post', '/api/payments/vnpay/cancel'],
+    ['post', '/api/payments/reserve'],
+    ['post', '/api/payments/cancel'],
+    ['post', '/api/payments/cod'],
+    ['post', '/api/payments/momo/create'],
   ];
 
   it.each(adminRoutes)('%s %s is for admins only', async (method, path) => {

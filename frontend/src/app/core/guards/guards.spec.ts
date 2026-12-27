@@ -59,7 +59,7 @@ describe('authGuard and adminGuard', () => {
 });
 
 describe('checkoutGuard', () => {
-  const url = `${environment.apiUrl}/api/payments/vnpay/reserve`;
+  const url = `${environment.apiUrl}/api/payments/reserve`;
   let http: HttpTestingController;
   let result: unknown;
 
