@@ -158,12 +158,11 @@ export class CheckoutResultComponent {
     }
 
     const qs = window.location.search || '';
-    const gateway = new URLSearchParams(qs).has('partnerCode') ? 'momo' : 'vnpay';
     timer(0, this.pollIntervalMs)
       .pipe(
         take(this.maxPollAttempts),
         switchMap((attempt) =>
-          this.http.get<ApiSuccess<VerifyPayload>>(`${environment.apiUrl}/api/payments/${gateway}/verify${qs}`).pipe(
+          this.http.get<ApiSuccess<VerifyPayload>>(`${environment.apiUrl}/api/payments/momo/verify${qs}`).pipe(
             map((r) => {
               if (!r.success) throw new Error(r.message);
               return { attempt, data: r.data };

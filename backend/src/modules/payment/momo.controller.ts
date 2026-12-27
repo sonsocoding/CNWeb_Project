@@ -6,7 +6,6 @@ import { prisma } from '../../db';
 import { ensureRedisConnected, redisClient } from '../../config/redis';
 import * as cartService from '../cart/cart.service';
 import * as orderService from '../order/order.service';
-import * as vnpStore from './vnpay.store';
 import {
   attachReservationOrderIdBestEffort,
   getReservationPayload,
@@ -133,7 +132,6 @@ export async function createMomoPayment(req: Request, res: Response, next: NextF
     try {
       // An earlier payment attempt for this checkout is replaced.
       if (reservation.orderId) await orderService.cancelOrderSystem(reservation.orderId);
-      await vnpStore.consumePendingVnpayCheckout(txnRef).catch(() => undefined);
 
       const cart = await cartService.getCartWithPricing(auth.userId);
       if (cart.items.length === 0) throw httpError(422, 'Cart is empty');
@@ -171,7 +169,7 @@ export async function momoIpn(req: Request, res: Response, next: NextFunction): 
   }
 }
 
-/** Called by the result page; answers in the same shape as the VNPay verify endpoint. */
+/** Called by the result page; answers with the order's payment state. */
 export async function momoVerify(req: Request, res: Response, next: NextFunction): Promise<void> {
   try {
     const order = await syncOrder(String(req.query.orderId ?? ''));

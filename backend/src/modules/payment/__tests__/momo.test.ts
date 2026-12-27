@@ -3,7 +3,6 @@ jest.mock('../../../config/redis', () => ({ ensureRedisConnected: jest.fn(), red
 jest.mock('../../cart/cart.service');
 jest.mock('../../order/order.service');
 jest.mock('../../inventory/stock-reservation.service');
-jest.mock('../vnpay.store');
 
 import { prisma } from '../../../db';
 import * as cartService from '../../cart/cart.service';

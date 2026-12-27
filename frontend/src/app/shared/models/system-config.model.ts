@@ -5,7 +5,7 @@ export interface SystemConfigRecord {
   updatedAt: string;
 }
 
-export type ConfigGroup = 'auth' | 'cache' | 'ai' | 'payment';
+export type ConfigGroup = 'auth' | 'cache' | 'ai';
 
 export interface SystemConfigMeta {
   key: string;
@@ -108,21 +108,11 @@ export const CONFIG_META_FE: SystemConfigMeta[] = [
     type: 'secret',
     group: 'ai',
   },
-
-  // Payment
-  {
-    key: 'vnp_return_url',
-    label: 'VNPay Return URL',
-    description: 'The URL VNPay redirects customers to after payment.',
-    type: 'url',
-    group: 'payment',
-  },
 ];
 
 export const CONFIG_GROUPS: { id: ConfigGroup; label: string; icon: string }[] = [
   { id: 'auth', label: 'Authentication & Sessions', icon: '🔐' },
   { id: 'cache', label: 'Performance & Cache', icon: '⚡' },
   { id: 'ai', label: 'AI Configuration', icon: '🤖' },
-  { id: 'payment', label: 'Payment Settings', icon: '💳' },
 ];
 

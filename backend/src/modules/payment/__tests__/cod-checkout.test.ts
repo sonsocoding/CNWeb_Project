@@ -3,15 +3,12 @@ jest.mock('../../../config/redis', () => ({ ensureRedisConnected: jest.fn(), red
 jest.mock('../../cart/cart.service');
 jest.mock('../../order/order.service');
 jest.mock('../../inventory/stock-reservation.service');
-jest.mock('../vnpay.store');
-jest.mock('../vnpay.service');
 
 import { redisClient } from '../../../config/redis';
 import * as cartService from '../../cart/cart.service';
 import * as orderService from '../../order/order.service';
 import * as reservations from '../../inventory/stock-reservation.service';
-import * as store from '../vnpay.store';
-import { codCheckout } from '../vnpay.controller';
+import { codCheckout } from '../checkout.controller';
 
 const redis = { set: jest.fn(), del: jest.fn() };
 
@@ -29,7 +26,6 @@ describe('codCheckout', () => {
     jest.mocked(redisClient).mockReturnValue(redis as never);
     redis.set.mockResolvedValue('OK');
     jest.mocked(reservations.getReservationPayload).mockResolvedValue({ txnRef: 'u7-1', expiresAtMs: 0, items: [] });
-    jest.mocked(store.consumePendingVnpayCheckout).mockResolvedValue(null);
     jest.mocked(cartService.getCartWithPricing).mockResolvedValue({ items: [{ productId: 1, quantity: 2 }], total: 10 } as never);
     jest.mocked(cartService.clearCart).mockResolvedValue(undefined);
     jest.mocked(orderService.createOrder).mockResolvedValue({ id: 42 } as never);

@@ -36,11 +36,11 @@ Product creation and updates queue vector synchronization through RabbitMQ. The 
 - **Authentication and roles.** Email verification, OTP and password reset, role-based authorization, short-lived JWTs, rotating refresh cookies, and Redis-backed session state.
 - **Concurrent checkout.** Redis Lua scripts atomically reserve inventory with expiry and avoid counting the same reservation twice. A Redis lease coordinates expiry cleanup, and PostgreSQL transactions conditionally decrement stock. Cancellation and failure paths can restore inventory.
 - **Payments.** Cash on delivery and MoMo sandbox; MoMo results are confirmed with MoMo's query API before an order is marked paid.
-- **VNPay and order audit.** HMAC-signed payment URLs, browser return handling, verified IPN with amount checks and duplicate detection, stored transactions, and an order event timeline.
+- **Order audit.** Every order keeps an event timeline, plus any stored payment transactions.
 - **Background work and recovery.** Durable RabbitMQ queues process product indexing, feedback, and email. The AI worker uses prefetch 1, manual acknowledgments, and a dead-letter queue for failures. A scheduled sweeper republishes stale pending feedback jobs.
 - **Object storage.** Admin image uploads go directly to MinIO or S3 using presigned PUT URLs. The local stack also includes Mailpit for verification, OTP, and order email testing.
 
-See the [feature inventory](docs/FEATURE_INVENTORY.md) for API routes and the [technical audit](docs/TECHNICAL_AUDIT.md) for implementation details and known limits. Live Gemini and VNPay Sandbox flows require provider credentials.
+See the [feature inventory](docs/FEATURE_INVENTORY.md) for API routes and the [technical audit](docs/TECHNICAL_AUDIT.md) for implementation details and known limits. Live Gemini flows require a provider credential.
 
 ## Run locally
 
@@ -131,10 +131,9 @@ On MoMo's page, pick **Visa/Master/JCB** and enter:
 
 ## Local integrations still to configure
 
-The local stack provides the storefront, admin UI, database, queues, image storage and test email. Gemini and VNPay Sandbox require credentials supplied separately by each developer.
+The local stack provides the storefront, admin UI, database, queues, image storage and test email. Gemini requires a credential supplied separately by each developer.
 
 - **Gemini** — Add `GEMINI_API_KEY` to `backend/.env`, restart the API and AI worker, then run `npx ts-node src/scripts/sync-embeddings.ts` from `backend/` to index products. Confirm the admin `use_gemini` setting is enabled. The key enables chat, AI review analysis, description generation and embeddings. Backfill the product embeddings to demo semantic search with seeded products.
-- **VNPay Sandbox** — Add `VNP_TMN_CODE` and `VNP_HASH_SECRET` to `backend/.env` and restart the API. Keep `VNP_URL` set to the sandbox gateway and `VNP_RETURN_URL` set to [`http://localhost:4200/checkout/result`](http://localhost:4200/checkout/result). Testing server-to-server IPN also requires a registered public HTTPS callback at `/api/payments/vnpay/ipn`. The [local setup guide](docs/LOCAL_SETUP.md#enable-external-integrations-later) covers the credential-free development confirmation and remaining provider checks.
 
 Keep provider credentials in the ignored environment file. Stop the app processes with Ctrl+C and run `docker compose stop` from the root to retain local data.
 

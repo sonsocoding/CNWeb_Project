@@ -49,7 +49,7 @@ function safeParseStored(raw: string): StoredCartItem | null {
 }
 
 /**
- * When cart changes, cancel pending unpaid orders (avoid VNPay / checkout hang with Redis cart).
+ * When cart changes, cancel pending unpaid orders (avoid online-payment / checkout hang with Redis cart).
  * Only PENDING online-payment orders with PENDING payment — don't touch PAID orders even if shop is not CONFIRMED.
  */
 async function invalidatePendingUnpaidOrdersForUser(userId: number): Promise<void> {

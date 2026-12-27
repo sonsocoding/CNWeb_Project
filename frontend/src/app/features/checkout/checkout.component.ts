@@ -2,7 +2,7 @@ import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { NgClass } from '@angular/common';
 import { Component, OnInit, inject, signal } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
-import { catchError, map, of, switchMap, tap } from 'rxjs';
+import { catchError, map, of, tap } from 'rxjs';
 import { environment } from '../../../environments/environment';
 import { AuthService } from '../../core/services/auth.service';
 import { CheckoutSessionService } from '../../core/services/checkout-session.service';
@@ -218,23 +218,6 @@ type CacheEntry = { data: CartPricingData; ts: number };
 
               <button
                 type="button"
-                (click)="confirmAndPay()"
-                [disabled]="paying() || loading() || items().length === 0 || !isAuthenticated() || !hasAddress() || !hasPhone()"
-                class="mt-3 flex w-full items-center justify-center gap-2 rounded-sm border border-gray-900 bg-white px-4 py-3 text-base font-bold text-gray-900 shadow-sm transition-colors hover:bg-gray-100 focus:outline-none focus:ring-2 focus:ring-gray-900 focus:ring-offset-2 disabled:cursor-not-allowed disabled:border-gray-300 disabled:bg-gray-100 disabled:text-gray-500"
-              >
-                @if (paying()) {
-                  <svg class="h-5 w-5 animate-spin" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
-                    <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
-                    <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
-                  </svg>
-                  Processing...
-                } @else {
-                  Pay with VNPay
-                }
-              </button>
-
-              <button
-                type="button"
                 (click)="cancelCheckout()"
                 [disabled]="paying()"
                 class="mt-3 w-full rounded-sm border border-gray-300 bg-white px-4 py-3 text-sm font-semibold text-gray-700 shadow-sm transition-colors hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-gray-900 focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60"
@@ -246,7 +229,7 @@ type CacheEntry = { data: CartPricingData; ts: number };
                 <svg class="h-3 w-3" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                   <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/>
                 </svg>
-                Pay when you receive it, or online via MoMo or VNPay
+                Pay when you receive it, or online with MoMo
               </p>
             </div>
           </div>
@@ -273,7 +256,6 @@ export class CheckoutComponent implements OnInit {
 
   shippingAddress = '';
   private txnRef: string | null = null;
-  private orderId: number | null = null;
 
   private cache: CacheEntry | null = null;
   private readonly CACHE_TTL_MS = 30_000;
@@ -281,7 +263,6 @@ export class CheckoutComponent implements OnInit {
   ngOnInit(): void {
     const s = this.checkoutSession.session();
     this.txnRef = s?.txnRef ?? null;
-    this.orderId = this.txnRef ? this.readOrderIdBestEffort(this.txnRef) : null;
     if (!this.txnRef) {
       this.toast.show('Checkout session expired. Please try again.', 'error');
       void this.router.navigateByUrl('/cart');
@@ -310,10 +291,9 @@ export class CheckoutComponent implements OnInit {
     }
     this.paying.set(true);
     this.http
-      .post<ApiSuccess<{ cancelled: boolean }>>(`${environment.apiUrl}/api/payments/vnpay/cancel`, { txnRef: this.txnRef })
+      .post<ApiSuccess<{ cancelled: boolean }>>(`${environment.apiUrl}/api/payments/cancel`, { txnRef: this.txnRef })
       .pipe(
         tap(() => {
-          this.clearOrderIdBestEffort();
           this.checkoutSession.clear();
         }),
         tap(() => this.router.navigateByUrl('/cart')),
@@ -336,7 +316,6 @@ export class CheckoutComponent implements OnInit {
       })
       .subscribe({
         next: (r) => {
-          this.clearOrderIdBestEffort();
           this.checkoutSession.clear();
           this.serverCart.refresh().subscribe();
           this.toast.show('Order placed. Pay when you receive it.', 'success');
@@ -359,8 +338,6 @@ export class CheckoutComponent implements OnInit {
       })
       .subscribe({
         next: (r) => {
-          // The server replaced any earlier VNPay order for this checkout.
-          this.clearOrderIdBestEffort();
           window.location.href = r.data.paymentUrl;
         },
         error: (e: HttpErrorResponse) => {
@@ -368,12 +345,6 @@ export class CheckoutComponent implements OnInit {
           this.paying.set(false);
         },
       });
-  }
-
-  confirmAndPay(): void {
-    if (!this.canSubmit()) return;
-    this.paying.set(true);
-    void this.ensureOrderInitializedThenPay();
   }
 
   private canSubmit(): boolean {
@@ -470,93 +441,5 @@ export class CheckoutComponent implements OnInit {
     if (!data) return;
     this.items.set(data.items);
     this.total.set(data.total);
-  }
-
-  private readOrderIdBestEffort(txnRef: string): number | null {
-    try {
-      const raw = sessionStorage.getItem('pendingCheckoutOrderId') || '';
-      const stored = JSON.parse(raw) as { txnRef: string; orderId: number };
-      if (stored?.txnRef !== txnRef) return null;
-      const id = Math.floor(Number(stored.orderId));
-      return Number.isFinite(id) && id > 0 ? id : null;
-    } catch {
-      return null;
-    }
-  }
-
-  private storeOrderIdBestEffort(orderId: number): void {
-    const id = Math.floor(Number(orderId));
-    if (!Number.isFinite(id) || id < 1) return;
-    this.orderId = id;
-    try {
-      sessionStorage.setItem('pendingCheckoutOrderId', JSON.stringify({ txnRef: this.txnRef, orderId: id }));
-    } catch {
-      // ignore
-    }
-  }
-
-  private clearOrderIdBestEffort(): void {
-    this.orderId = null;
-    try {
-      sessionStorage.removeItem('pendingCheckoutOrderId');
-    } catch {
-      // ignore
-    }
-  }
-
-  private ensureOrderInitializedThenPay(): Promise<void> {
-    const txnRef = this.txnRef;
-    if (!txnRef) {
-      this.toast.show('Checkout session expired. Please try again.', 'error');
-      this.paying.set(false);
-      void this.router.navigateByUrl('/cart');
-      return Promise.resolve();
-    }
-
-    const returnUrl = `${window.location.origin}/checkout/result`;
-
-    const init$ =
-      this.orderId && this.orderId > 0
-        ? of({ txnRef })
-        : this.http
-            .post<ApiSuccess<{ txnRef: string; orderId: number; ttlSeconds: number }>>(
-              `${environment.apiUrl}/api/payments/vnpay/init`,
-              { txnRef, shippingAddress: this.shippingAddress.trim() }
-            )
-            .pipe(
-              map((r) => {
-                if (!r.success) throw new Error(r.message);
-                return r.data;
-              }),
-              tap((d) => this.storeOrderIdBestEffort(d.orderId)),
-              map((d) => ({ txnRef: d.txnRef }))
-            );
-
-    return new Promise<void>((resolve) => {
-      init$
-        .pipe(
-          switchMap(({ txnRef: ref }) =>
-            this.http.post<ApiSuccess<{ paymentUrl: string }>>(`${environment.apiUrl}/api/payments/vnpay/pay`, {
-              txnRef: ref,
-              returnUrl,
-            })
-          ),
-          map((r) => {
-            if (!r.success) throw new Error(r.message);
-            return r.data.paymentUrl;
-          }),
-          tap((paymentUrl) => {
-            window.location.href = paymentUrl;
-          }),
-          catchError((e: Error) => {
-            this.toast.show(e.message ?? 'Failed to start payment', 'error');
-            this.paying.set(false);
-            void this.router.navigateByUrl('/cart');
-            resolve();
-            return of(null);
-          })
-        )
-        .subscribe(() => resolve());
-    });
   }
 }
