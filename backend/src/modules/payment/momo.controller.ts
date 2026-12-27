@@ -39,7 +39,14 @@ async function callMomo(path: 'create' | 'query', body: Record<string, unknown>)
     body: JSON.stringify(body),
     signal: AbortSignal.timeout(30_000),
   });
-  return (await res.json()) as MomoResponse;
+  const text = await res.text();
+  try {
+    return JSON.parse(text) as MomoResponse;
+  } catch {
+    // eslint-disable-next-line no-console
+    console.error(`[MoMo] ${path} answered HTTP ${res.status}: ${text.slice(0, 300)}`);
+    throw httpError(502, `MoMo is unavailable (HTTP ${res.status})`);
+  }
 }
 
 async function createPayUrl(orderId: number, amount: number): Promise<string> {

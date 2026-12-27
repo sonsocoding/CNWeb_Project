@@ -14,7 +14,7 @@ import { createMomoPayment, momoVerify } from '../momo.controller';
 const order = { id: 5, userId: 7, total: 2000, status: 'PENDING', paymentStatus: 'PENDING', paymentMethod: 'MOMO' };
 
 async function verify(momoAnswer: object) {
-  jest.spyOn(global, 'fetch').mockResolvedValue({ json: async () => momoAnswer } as never);
+  jest.spyOn(global, 'fetch').mockResolvedValue({ text: async () => JSON.stringify(momoAnswer) } as never);
   const res = { json: jest.fn() };
   await momoVerify({ query: { orderId: 'TN5-1' } } as never, res as never, jest.fn());
   return res.json.mock.calls[0][0].data;
