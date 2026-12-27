@@ -1,4 +1,4 @@
-import type { OrderStatus, PaymentStatus, Prisma, PrismaClient, Role } from '@prisma/client';
+import type { OrderStatus, PaymentMethod, PaymentStatus, Prisma, PrismaClient, Role } from '@prisma/client';
 
 type DbTx = Omit<
   PrismaClient,
@@ -56,6 +56,7 @@ function mapOrderFull(
     createdAt: Date;
     updatedAt: Date;
     paymentStatus: PaymentStatus;
+    paymentMethod: PaymentMethod;
     items: Array<{
       productId: number;
       quantity: number;
@@ -85,6 +86,7 @@ function mapOrderFull(
     userId: order.userId,
     status: order.status,
     paymentStatus: order.paymentStatus,
+    paymentMethod: order.paymentMethod,
     total: order.total,
     shippingAddress: order.shippingAddress,
     items: order.items.map((it) => mapItem(it, reviewedSet)),
@@ -148,6 +150,7 @@ export async function createOrder(body: {
   items: Array<{ productId: number; quantity: number }>;
   shippingAddress: string;
   role?: Role;
+  paymentMethod?: PaymentMethod;
 }) {
   const userId = Math.floor(Number(body.userId));
   const shippingAddress = body.shippingAddress;
@@ -193,6 +196,7 @@ export async function createOrder(body: {
         total,
         shippingAddress,
         status: 'PENDING',
+        paymentMethod: body.paymentMethod ?? 'VNPAY',
         items: {
           create: lines.map((l) => ({
             productId: l.productId,
@@ -480,6 +484,8 @@ export async function updateOrderStatus(orderId: number, nextStatus: OrderStatus
       where: { id: orderId },
       data: {
         status: nextStatus,
+        // Cash is collected on delivery.
+        ...(nextStatus === 'DONE' && order.paymentMethod === 'COD' ? { paymentStatus: 'PAID' as const } : {}),
         events: {
           create: {
             type: 'ORDER_STATUS_CHANGED',

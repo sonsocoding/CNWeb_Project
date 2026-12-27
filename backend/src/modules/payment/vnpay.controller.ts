@@ -7,6 +7,7 @@ import * as cartService from '../cart/cart.service';
 import * as orderService from '../order/order.service';
 import * as vnpStore from './vnpay.store';
 import { prisma } from '../../db';
+import { ensureRedisConnected, redisClient } from '../../config/redis';
 import {
   attachReservationOrderIdBestEffort,
   getReservationPayload,
@@ -302,6 +303,57 @@ export async function reserveCheckout(req: Request, res: Response, next: NextFun
     await reserveStockOrThrow({ txnRef, items, stockByProductId: stockById, ttlSeconds });
 
     res.json(success({ txnRef, ttlSeconds }, 'OK'));
+  } catch (err) {
+    next(err);
+  }
+}
+
+/** Cash on delivery: turns a reserved checkout into an order without a payment gateway. */
+export async function codCheckout(req: Request, res: Response, next: NextFunction): Promise<void> {
+  try {
+    const auth = req.auth;
+    if (!auth) {
+      res.status(401).json({ success: false, message: 'Unauthorized', errors: null });
+      return;
+    }
+
+    const b = req.body as Record<string, unknown>;
+    const txnRef = typeof b.txnRef === 'string' ? b.txnRef.trim() : '';
+    const shippingAddress = typeof b.shippingAddress === 'string' ? b.shippingAddress.trim() : '';
+    if (!shippingAddress) throw httpError(400, 'shippingAddress is required');
+
+    const reservation = txnRef.startsWith(`u${auth.userId}-`) ? await getReservationPayload(txnRef) : null;
+    if (!reservation) throw httpError(409, 'Checkout session expired. Please try again.');
+
+    // Blocks a double submit from creating two orders.
+    await ensureRedisConnected();
+    const lockKey = `checkout:cod:${txnRef}`;
+    const locked = await redisClient().set(lockKey, '1', { NX: true, EX: 60 });
+    if (!locked) throw httpError(409, 'This order is already being placed');
+
+    try {
+      // The customer may have started a VNPay payment first.
+      if (reservation.orderId) await orderService.cancelOrderSystem(reservation.orderId);
+
+      const cart = await cartService.getCartWithPricing(auth.userId);
+      if (cart.items.length === 0) throw httpError(422, 'Cart is empty');
+
+      const order = await orderService.createOrder({
+        userId: auth.userId,
+        items: cart.items.map((i) => ({ productId: i.productId, quantity: i.quantity })),
+        shippingAddress,
+        role: auth.role,
+        paymentMethod: 'COD',
+      });
+
+      await releaseReservationBestEffort(txnRef, reservation.items);
+      await vnpStore.consumePendingVnpayCheckout(txnRef).catch(() => undefined);
+      await cartService.clearCart(auth.userId).catch(() => undefined);
+      res.status(201).json(success({ orderId: order.id }, 'Created'));
+    } catch (e) {
+      await redisClient().del(lockKey);
+      throw e;
+    }
   } catch (err) {
     next(err);
   }

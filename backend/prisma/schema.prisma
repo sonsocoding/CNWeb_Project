@@ -22,6 +22,11 @@ enum OrderStatus {
   CANCELLED
 }
 
+enum PaymentMethod {
+  VNPAY
+  COD
+}
+
 enum PaymentStatus {
   PENDING
   PAID
@@ -107,6 +112,7 @@ model Order {
   userId          Int
   status          OrderStatus   @default(PENDING)
   paymentStatus   PaymentStatus @default(PENDING)
+  paymentMethod   PaymentMethod @default(VNPAY)
   total           Float
   shippingAddress String
   createdAt       DateTime      @default(now())              

@@ -50,12 +50,13 @@ function safeParseStored(raw: string): StoredCartItem | null {
 
 /**
  * When cart changes, cancel pending unpaid orders (avoid VNPay / checkout hang with Redis cart).
- * Only PENDING orders **and** PENDING payment — don't touch PAID orders even if shop is not CONFIRMED.
+ * Only PENDING VNPay orders with PENDING payment — don't touch PAID orders even if shop is not CONFIRMED.
  */
 async function invalidatePendingUnpaidOrdersForUser(userId: number): Promise<void> {
   try {
     const rows = await prisma.order.findMany({
-      where: { userId, status: 'PENDING', paymentStatus: 'PENDING' },
+      // COD orders are placed orders, not abandoned checkouts.
+      where: { userId, status: 'PENDING', paymentStatus: 'PENDING', paymentMethod: 'VNPAY' },
       select: { id: true },
     });
     for (const { id } of rows) {

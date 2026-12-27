@@ -1,6 +1,7 @@
 export type OrderStatus = 'PENDING' | 'CONFIRMED' | 'SHIPPING' | 'DONE' | 'CANCELLED';
 
 export type PaymentStatus = 'PENDING' | 'PAID' | 'FAILED';
+export type PaymentMethod = 'VNPAY' | 'COD';
 
 export interface OrderItemLine {
   productId: number;
@@ -30,6 +31,7 @@ export interface OrderDetail {
   userId: number;
   status: OrderStatus;
   paymentStatus: PaymentStatus;
+  paymentMethod: PaymentMethod;
   total: number;
   shippingAddress: string;
   items: OrderItemLine[];

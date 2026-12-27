@@ -1,4 +1,4 @@
-import { HttpClient } from '@angular/common/http';
+import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { NgClass } from '@angular/common';
 import { Component, OnInit, inject, signal } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
@@ -40,7 +40,7 @@ type CacheEntry = { data: CartPricingData; ts: number };
             &larr; Back to cart
           </a>
           <h1 class="mt-2 text-3xl font-bold tracking-tight text-gray-900 sm:text-4xl">Confirm your order</h1>
-          <p class="mt-2 text-sm text-gray-500">Review delivery details and items before proceeding to payment.</p>
+          <p class="mt-2 text-sm text-gray-500">Review delivery details and items before placing your order.</p>
         </div>
 
         @if (loading()) {
@@ -200,9 +200,18 @@ type CacheEntry = { data: CartPricingData; ts: number };
 
               <button
                 type="button"
+                (click)="placeCodOrder()"
+                [disabled]="paying() || loading() || items().length === 0 || !isAuthenticated() || !hasAddress() || !hasPhone()"
+                class="mt-6 flex w-full items-center justify-center rounded-sm bg-gray-900 px-4 py-3 text-base font-bold text-white shadow-sm transition-colors hover:bg-gray-800 focus:outline-none focus:ring-2 focus:ring-gray-900 focus:ring-offset-2 disabled:cursor-not-allowed disabled:bg-gray-300 disabled:text-gray-500"
+              >
+                {{ paying() ? 'Processing...' : 'Cash on delivery' }}
+              </button>
+
+              <button
+                type="button"
                 (click)="confirmAndPay()"
                 [disabled]="paying() || loading() || items().length === 0 || !isAuthenticated() || !hasAddress() || !hasPhone()"
-                class="mt-6 flex w-full items-center justify-center gap-2 rounded-sm bg-gray-900 px-4 py-3 text-base font-bold text-white shadow-sm transition-colors hover:bg-gray-800 focus:outline-none focus:ring-2 focus:ring-gray-900 focus:ring-offset-2 disabled:cursor-not-allowed disabled:bg-gray-300 disabled:text-gray-500"
+                class="mt-3 flex w-full items-center justify-center gap-2 rounded-sm border border-gray-900 bg-white px-4 py-3 text-base font-bold text-gray-900 shadow-sm transition-colors hover:bg-gray-100 focus:outline-none focus:ring-2 focus:ring-gray-900 focus:ring-offset-2 disabled:cursor-not-allowed disabled:border-gray-300 disabled:bg-gray-100 disabled:text-gray-500"
               >
                 @if (paying()) {
                   <svg class="h-5 w-5 animate-spin" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
@@ -228,7 +237,7 @@ type CacheEntry = { data: CartPricingData; ts: number };
                 <svg class="h-3 w-3" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                   <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/>
                 </svg>
-                Secure payment via VNPay
+                Pay when you receive it, or online via VNPay
               </p>
             </div>
           </div>
@@ -308,29 +317,57 @@ export class CheckoutComponent implements OnInit {
       .subscribe();
   }
 
+  placeCodOrder(): void {
+    if (!this.canSubmit()) return;
+    this.paying.set(true);
+    this.http
+      .post<ApiSuccess<{ orderId: number }>>(`${environment.apiUrl}/api/payments/cod`, {
+        txnRef: this.txnRef,
+        shippingAddress: this.shippingAddress.trim(),
+      })
+      .subscribe({
+        next: (r) => {
+          this.clearOrderIdBestEffort();
+          this.checkoutSession.clear();
+          this.serverCart.refresh().subscribe();
+          this.toast.show('Order placed. Pay when you receive it.', 'success');
+          void this.router.navigate(['/orders', r.data.orderId]);
+        },
+        error: (e: HttpErrorResponse) => {
+          this.toast.show(e.error?.message ?? e.message ?? 'Failed to place order', 'error');
+          this.paying.set(false);
+        },
+      });
+  }
+
   confirmAndPay(): void {
-    if (this.paying()) return;
+    if (!this.canSubmit()) return;
+    this.paying.set(true);
+    void this.ensureOrderInitializedThenPay();
+  }
+
+  private canSubmit(): boolean {
+    if (this.paying()) return false;
     if (this.items().length === 0) {
       this.toast.show('Your cart is empty.', 'error');
-      return;
+      return false;
     }
     if (!this.isAuthenticated()) {
       this.toast.show('Please login to continue to payment.', 'error');
-      return;
+      return false;
     }
 
     // Double-check in TS (do not rely on disabled button only)
     if (!this.hasPhone()) {
       this.toast.show('Please add a phone number before paying.', 'error');
-      return;
+      return false;
     }
     if (!this.hasAddress()) {
       this.toast.show('Please add a shipping address before paying.', 'error');
-      return;
+      return false;
     }
 
-    this.paying.set(true);
-    void this.ensureOrderInitializedThenPay();
+    return true;
   }
 
   private load(): void {

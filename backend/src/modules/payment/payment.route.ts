@@ -4,6 +4,7 @@ import * as vnpayController from './vnpay.controller';
 
 export const paymentRouter = Router();
 
+paymentRouter.post('/cod', authMiddleware, vnpayController.codCheckout);
 paymentRouter.post('/vnpay/create', authMiddleware, vnpayController.createPayment);
 paymentRouter.post('/vnpay/reserve', authMiddleware, vnpayController.reserveCheckout);
 paymentRouter.post('/vnpay/init', authMiddleware, vnpayController.initCheckout);
