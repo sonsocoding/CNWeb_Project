@@ -196,7 +196,7 @@ export async function createOrder(body: {
         total,
         shippingAddress,
         status: 'PENDING',
-        paymentMethod: body.paymentMethod ?? 'VNPAY',
+        paymentMethod: body.paymentMethod ?? 'COD',
         items: {
           create: lines.map((l) => ({
             productId: l.productId,

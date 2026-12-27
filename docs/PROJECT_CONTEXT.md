@@ -10,8 +10,8 @@ This audit uses the code and lockfiles at baseline commit `d06dc59`. See the [fe
 flowchart LR
   Browser["Angular storefront and admin"] --> API["Express REST API"]
   Browser --> Store["MinIO / S3 media"]
-  Browser --> VNPay["VNPay hosted payment"]
-  VNPay --> API
+  Browser --> MoMo["MoMo hosted payment"]
+  MoMo --> API
   API --> PG["PostgreSQL via Prisma"]
   API --> Redis["Redis cache, sessions, cart and holds"]
   API --> MQ["RabbitMQ topic exchanges"]
@@ -74,7 +74,7 @@ erDiagram
 | --- | --- |
 | User, Category, Product | Unique user email, bcrypt password, role USER or ADMIN, and contact/address fields. Product belongs to a category and stores price, stock, status (AVAILABLE, UNAVAILABLE, DRAFT), and normalized title with B-tree and GIN trigram indexes. |
 | Order, OrderItem | User, shipping address snapshot, total, timestamps and line quantities/unit prices. Orders have PENDING, CONFIRMED, SHIPPING, DONE or CANCELLED status, plus separate PENDING, PAID or FAILED payment state. |
-| PaymentTransaction, OrderEvent | Unique VNPay reference, gateway metadata and raw query JSON. Timeline entries capture prior/new values and optional actor, cascade with order deletion. |
+| PaymentTransaction, OrderEvent | Stored gateway transactions on older orders (MoMo status is kept on the order itself). Timeline entries capture prior/new values and optional actor, cascade with order deletion. |
 | Feedback, FeedbackType, FeedbackActionPlan | Unique order/product pair per review, active flag and unique name on type, optional sentiment and review text. Action plans have optional assignee and resolution, and cascade with feedback deletion. |
 | StoreSetting, SystemConfig | Store identity, contact, logo and description. System config maps keys to string values and descriptions. Secrets written through config service can be encrypted. |
 | SystemLog, DashboardDailyInsight | Standalone traffic log table and date-unique UTC daily advice with a string array of bullets. Current HTTP logging goes to stdout. |

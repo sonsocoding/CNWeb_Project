@@ -11,8 +11,6 @@ export type ConfigKey =
   | 'checkout_reservation_ttl_seconds'
   | 'use_gemini'
   | 'gemini_api_key'
-  | 'vnp_hash_secret'
-  | 'vnp_return_url'
   | 'idle_timeout_seconds';
 
 export type SystemConfigRecord = {
@@ -23,7 +21,7 @@ export type SystemConfigRecord = {
 };
 
 export const MASKED_SECRET = '__MASKED_SECRET__';
-const SENSITIVE_KEYS: ConfigKey[] = ['gemini_api_key', 'vnp_hash_secret'];
+const SENSITIVE_KEYS: ConfigKey[] = ['gemini_api_key'];
 
 type ConfigMeta = {
   label: string;
@@ -71,24 +69,6 @@ export const CONFIG_META: Record<ConfigKey, ConfigMeta> = {
     label: 'Gemini API Key',
     description: 'Your Google Gemini API key. Leave empty to use the local LLM.',
     validate: () => null,
-  },
-  vnp_hash_secret: {
-    label: 'VNPay Hash Secret',
-    description: 'VNPay HMAC secret used to sign/verify payments. Leave empty to use environment variable.',
-    validate: () => null,
-  },
-  vnp_return_url: {
-    label: 'VNPay Return URL',
-    description: 'The URL VNPay redirects customers to after payment.',
-    validate: (v) => {
-      try {
-        // eslint-disable-next-line no-new
-        new URL(v.trim());
-        return null;
-      } catch {
-        return 'Must be a valid URL (e.g. https://yourshop.com)';
-      }
-    },
   },
   idle_timeout_seconds: {
     label: 'AFK Logout Timeout (seconds)',
@@ -304,8 +284,6 @@ function getEnvFallback(key: ConfigKey): string {
     checkout_reservation_ttl_seconds: process.env.CHECKOUT_RESERVATION_TTL_SECONDS || '900',
     use_gemini: process.env.USE_GEMINI || 'false',
     gemini_api_key: process.env.GEMINI_API_KEY || '',
-    vnp_hash_secret: process.env.VNP_HASH_SECRET || '',
-    vnp_return_url: process.env.VNP_RETURN_URL || 'http://localhost:4200',
     idle_timeout_seconds: process.env.IDLE_TIMEOUT_SECONDS || '900',
   };
   return map[key];

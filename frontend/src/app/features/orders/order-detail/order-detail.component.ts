@@ -313,7 +313,7 @@ function nextStatusesForUser(current: OrderStatus): OrderStatus[] {
               </div>
               <div class="flex w-full max-w-sm justify-between text-sm text-gray-600">
                 <span>Payment method</span>
-                <span>{{ order()!.paymentMethod === 'COD' ? 'Cash on delivery' : 'VNPay' }}</span>
+                <span>{{ order()!.paymentMethod === 'COD' ? 'Cash on delivery' : order()!.paymentMethod === 'MOMO' ? 'MoMo' : 'VNPay' }}</span>
               </div>
               <div class="mt-1 flex w-full max-w-sm justify-between border-t border-gray-200 pt-3">
                 <span class="text-base font-bold text-gray-900">Total</span>

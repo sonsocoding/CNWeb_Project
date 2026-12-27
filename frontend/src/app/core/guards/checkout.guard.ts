@@ -30,7 +30,7 @@ export const checkoutGuard: CanActivateFn = () => {
   // Clear previous checkout session on new entry attempt.
   session.clear();
 
-  return http.post<ApiSuccess<{ txnRef: string; ttlSeconds: number }>>(`${environment.apiUrl}/api/payments/vnpay/reserve`, {}).pipe(
+  return http.post<ApiSuccess<{ txnRef: string; ttlSeconds: number }>>(`${environment.apiUrl}/api/payments/reserve`, {}).pipe(
     map((r) => {
       if (!r.success) throw new Error(r.message);
       const txnRef = r.data?.txnRef;

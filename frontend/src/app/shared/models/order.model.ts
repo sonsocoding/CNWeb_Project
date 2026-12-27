@@ -1,7 +1,7 @@
 export type OrderStatus = 'PENDING' | 'CONFIRMED' | 'SHIPPING' | 'DONE' | 'CANCELLED';
 
 export type PaymentStatus = 'PENDING' | 'PAID' | 'FAILED';
-export type PaymentMethod = 'VNPAY' | 'COD';
+export type PaymentMethod = 'VNPAY' | 'COD' | 'MOMO';
 
 export interface OrderItemLine {
   productId: number;

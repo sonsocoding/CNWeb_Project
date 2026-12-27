@@ -25,6 +25,7 @@ enum OrderStatus {
 enum PaymentMethod {
   VNPAY
   COD
+  MOMO
 }
 
 enum PaymentStatus {
