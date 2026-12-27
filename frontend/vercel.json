@@ -5,10 +5,6 @@
             "destination": "https://cnweb-api.onrender.com/api/:path*"
         },
         {
-            "source": "/momo-sandbox/:path*",
-            "destination": "https://test-payment.momo.vn/v2/gateway/api/:path*"
-        },
-        {
             "source": "/(.*)",
             "destination": "/index.html"
         }
