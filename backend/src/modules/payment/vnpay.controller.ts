@@ -53,6 +53,11 @@ function getClientIp(req: Request): string {
   return req.ip || (req.socket?.remoteAddress ?? '127.0.0.1');
 }
 
+/** Transaction references are issued as `u<userId>-<timestamp>`. */
+function ownsTxnRef(userId: number, txnRef: string): boolean {
+  return txnRef.startsWith(`u${userId}-`);
+}
+
 function parseVnpAmount(rawAmount: string | undefined): number | null {
   if (!rawAmount) return null;
   const amount = Number(rawAmount);
@@ -198,6 +203,7 @@ export async function initCheckout(req: Request, res: Response, next: NextFuncti
     const providedTxnRef = typeof b.txnRef === 'string' ? b.txnRef.trim() : '';
     const shippingAddress = typeof b.shippingAddress === 'string' ? b.shippingAddress.trim() : '';
     if (!shippingAddress) throw httpError(400, 'shippingAddress is required');
+    if (providedTxnRef && !ownsTxnRef(auth.userId, providedTxnRef)) throw httpError(403, 'Forbidden');
 
     const cartPricing = await cartService.getCartWithPricing(auth.userId);
     if (cartPricing.items.length === 0) throw httpError(422, 'Cart is empty');
@@ -322,7 +328,7 @@ export async function codCheckout(req: Request, res: Response, next: NextFunctio
     const shippingAddress = typeof b.shippingAddress === 'string' ? b.shippingAddress.trim() : '';
     if (!shippingAddress) throw httpError(400, 'shippingAddress is required');
 
-    const reservation = txnRef.startsWith(`u${auth.userId}-`) ? await getReservationPayload(txnRef) : null;
+    const reservation = ownsTxnRef(auth.userId, txnRef) ? await getReservationPayload(txnRef) : null;
     if (!reservation) throw httpError(409, 'Checkout session expired. Please try again.');
 
     // Blocks a double submit from creating two orders.
@@ -413,6 +419,7 @@ export async function cancelPayment(req: Request, res: Response, next: NextFunct
     const b = req.body as Record<string, unknown>;
     const txnRef = typeof b.txnRef === 'string' ? b.txnRef.trim() : '';
     if (!txnRef) throw httpError(400, 'txnRef is required');
+    if (!ownsTxnRef(auth.userId, txnRef)) throw httpError(403, 'Forbidden');
 
     const pending = await vnpStore.consumePendingVnpayCheckout(txnRef);
     const orderId =
@@ -600,7 +607,8 @@ export async function verifyReturn(req: Request, res: Response, next: NextFuncti
       }
     }
 
-    const order = txnRef ? await getOrderSnapshotByTxnRef(txnRef) : null;
+    // Public endpoint: only a link signed by VNPay may read the order.
+    const order = txnRef && result.isValidSignature ? await getOrderSnapshotByTxnRef(txnRef) : null;
     res.json(success({ verify: result, order }, 'OK'));
   } catch (err) {
     next(err);
