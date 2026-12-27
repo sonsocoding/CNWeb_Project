@@ -38,6 +38,10 @@ async function callMomo(path: 'create' | 'query', body: Record<string, unknown>)
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
     signal: AbortSignal.timeout(30_000),
+  }).catch((e: Error & { cause?: unknown }) => {
+    // eslint-disable-next-line no-console
+    console.error(`[MoMo] ${path} could not connect:`, e.cause ?? e);
+    throw httpError(502, 'Could not reach MoMo. Please try another payment method.');
   });
   const text = await res.text();
   try {
