@@ -8,14 +8,16 @@ import { prisma } from '../../../db';
 import * as cartService from '../../cart/cart.service';
 import * as orderService from '../../order/order.service';
 import * as reservations from '../../inventory/stock-reservation.service';
-import { createMomoPayment, momoVerify } from '../momo.controller';
+import { createMomoPayment, momoOrderIdFor, momoVerify } from '../momo.controller';
 
 const order = { id: 5, userId: 7, total: 2000, status: 'PENDING', paymentStatus: 'PENDING', paymentMethod: 'MOMO' };
 
-async function verify(momoAnswer: object) {
+process.env.JWT_SECRET = 'test-secret';
+
+async function verify(momoAnswer: object, orderId = momoOrderIdFor(5, 1)) {
   jest.spyOn(global, 'fetch').mockResolvedValue({ text: async () => JSON.stringify(momoAnswer) } as never);
   const res = { json: jest.fn() };
-  await momoVerify({ query: { orderId: 'TN5-1' } } as never, res as never, jest.fn());
+  await momoVerify({ query: { orderId } } as never, res as never, jest.fn());
   return res.json.mock.calls[0][0].data;
 }
 
@@ -47,6 +49,15 @@ describe('momo payment', () => {
     expect(orderService.cancelOrderSystem).not.toHaveBeenCalled();
     expect(prisma.order.updateMany).not.toHaveBeenCalled();
   });
+
+  it.each(['TN5-1', 'TN5-1-0000000000', momoOrderIdFor(6, 1).replace('TN6', 'TN5')])(
+    'ignores the order id %s, which this server did not issue',
+    async (forged) => {
+      expect((await verify({ resultCode: 1006 }, forged)).order).toBeNull();
+      expect(prisma.order.findUnique).not.toHaveBeenCalled();
+      expect(orderService.cancelOrderSystem).not.toHaveBeenCalled();
+    }
+  );
 
   it("rejects another user's checkout session", async () => {
     const next = jest.fn();

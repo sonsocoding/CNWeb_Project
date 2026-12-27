@@ -31,6 +31,14 @@ function sign(raw: string): string {
   return crypto.createHmac('sha256', config().secretKey).update(raw).digest('hex');
 }
 
+// MoMo's orderId carries the database order id: TN<id>-<timestamp>-<mac>. The mac uses our own
+// secret, so the public verify and IPN endpoints ignore ids this server did not issue.
+export function momoOrderIdFor(orderId: number, timestamp: number | string = Date.now()): string {
+  const base = `TN${orderId}-${timestamp}`;
+  const mac = crypto.createHmac('sha256', String(process.env.JWT_SECRET)).update(`momo:${base}`).digest('hex');
+  return `${base}-${mac.slice(0, 10)}`;
+}
+
 async function callMomo(path: 'create' | 'query', body: Record<string, unknown>): Promise<MomoResponse> {
   const res = await fetch(`${config().endpoint}/${path}`, {
     method: 'POST',
@@ -54,8 +62,7 @@ async function callMomo(path: 'create' | 'query', body: Record<string, unknown>)
 
 async function createPayUrl(orderId: number, amount: number): Promise<string> {
   const { partnerCode, accessKey } = config();
-  // The database order id travels inside MoMo's orderId: TN<id>-<timestamp>.
-  const momoOrderId = `TN${orderId}-${Date.now()}`;
+  const momoOrderId = momoOrderIdFor(orderId);
   const clientUrl = (process.env.CLIENT_URL || 'http://localhost:4200').trim().replace(/\/$/, '');
   const apiUrl = process.env.RENDER_EXTERNAL_URL || `http://localhost:${process.env.PORT || 3000}`;
   const redirectUrl = `${clientUrl}/checkout/result`;
@@ -79,8 +86,9 @@ async function createPayUrl(orderId: number, amount: number): Promise<string> {
 
 /** Brings our order in line with what MoMo says. Safe to call any number of times. */
 async function syncOrder(momoOrderId: string) {
-  const id = Number(/^TN(\d+)-\d+$/.exec(momoOrderId)?.[1]);
-  if (!id) return null;
+  const [, rawId, timestamp] = /^TN(\d+)-(\d+)-[0-9a-f]{10}$/.exec(momoOrderId) ?? [];
+  const id = Number(rawId);
+  if (!id || momoOrderIdFor(id, timestamp) !== momoOrderId) return null;
   const select = { id: true, userId: true, total: true, status: true, paymentStatus: true, paymentMethod: true } as const;
   const order = await prisma.order.findUnique({ where: { id }, select });
   if (!order || order.paymentMethod !== 'MOMO') return null;
