@@ -24,7 +24,7 @@ Demo scope — 5 working days, 2 developers.
 | **Email** | Nodemailer + Mailpit | Google Mail Service (SMTP) |
 | **Storage** | MinIO (local S3-compatible) | AWS S3 (with CloudFront CDN planned) |
 | **Message Broker** | RabbitMQ 3 (local container) | RabbitMQ 3 (Docker co-located on AWS EC2) |
-| **Payment** | VNPay sandbox | VNPay sandbox (IPN active on production server) |
+| **Payment** | MoMo sandbox, cash on delivery | MoMo sandbox, cash on delivery |
 | **Docs / Tools** | Swagger UI (`/api-docs`), pgAdmin, Redis Commander, Portainer | - |
 
 ---

@@ -116,6 +116,8 @@ Use separate credentials for any hosted demo. To try registration or OTP locally
 
 Choose **Pay with MoMo** at checkout. It works locally and on the hosted demo with no setup: the backend defaults to [MoMo's published sandbox keys](https://github.com/momo-wallet/payment). No real money moves.
 
+> **MoMo's sandbox is not always available.** Even with everything set up correctly, a payment sometimes works and sometimes fails (for example "Could not reach MoMo"). Possible reasons are MoMo's test server itself or calling it from a server outside Vietnam (the demo API runs in Singapore); the cause is not confirmed. If it fails, try again later or use **Cash on delivery**.
+
 On MoMo's page, pick **Visa/Master/JCB** and enter:
 
 | Field | Value |
@@ -126,7 +128,7 @@ On MoMo's page, pick **Visa/Master/JCB** and enter:
 
 - MoMo also documents the test ATM card `9704 0000 0000 0018` (`03/07`, `NGUYEN VAN A`), but the sandbox rejected it when tried in December 2026.
 - Paying from the MoMo wallet needs MoMo's test app and a test account (not tried).
-- Keep test orders small; MoMo limits the amount per transaction.
+- Keep test orders small; MoMo limits the amount per transaction (about 50 million VND).
 - To use your own merchant keys, set `MOMO_PARTNER_CODE`, `MOMO_ACCESS_KEY` and `MOMO_SECRET_KEY` in the backend environment.
 
 ## Local integrations still to configure

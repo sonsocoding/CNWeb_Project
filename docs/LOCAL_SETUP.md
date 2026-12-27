@@ -49,7 +49,7 @@ Set independent random values for `JWT_SECRET` and `APP_ENCRYPTION_KEY` in the i
 | Media | Use the sample `AWS_*` entries for MinIO. Leave `CLOUDFRONT_URL` empty locally. |
 | Gemini | `USE_GEMINI=true`, `GEMINI_MODEL=gemini-3.5-flash-lite`. Put your own `GEMINI_API_KEY` in this file when ready. |
 | Local generation alternative | `LOCAL_LLM_URL` and `LOCAL_LLM_MODEL` control the optional OpenAI-compatible provider. It requires a separate model server. Embeddings still use Gemini. |
-| VNPay Sandbox | `VNP_URL=https://sandbox.vnpayment.vn/paymentv2/vpcpay.html`, `VNP_RETURN_URL=http://localhost:4200/checkout/result`. Add the merchant-provided `VNP_TMN_CODE` and `VNP_HASH_SECRET` privately when available. |
+| MoMo sandbox | Nothing to set: MoMo's public sandbox keys are the default. To use your own, set `MOMO_PARTNER_CODE`, `MOMO_ACCESS_KEY` and `MOMO_SECRET_KEY`. |
 | Other settings | Keep the example timeouts and stock/cache/session TTLs for the demo. Province and ward lists are bundled in `backend/src/data/vn-locations.json`. `HTTPS_ENABLED` and `TRUST_PROXY` are disabled for this loopback stack. |
 
 ## 3. Install, migrate, seed and run
@@ -90,7 +90,7 @@ This installation has admin `admin@admin.com` and customer `customer-b0a3fc44@de
 ### Enable external integrations later
 
 - **Gemini** — Set `GEMINI_API_KEY` in `backend/.env`, then restart the API and AI worker. Confirm `use_gemini` is enabled in the admin system configuration, since a DB value takes precedence over env. From `backend/`, run `npx ts-node src/scripts/sync-embeddings.ts`. Check the success/failure totals and confirm `Product.embedding` is filled before testing semantic search, both chatbots, product enhancement and written feedback. The local generation model is listed on the free tier. Model access and quota depend on the project. Existing installations can still use their prior generation model, and the embedding model stays `gemini-embedding-001`. [Gemini pricing](https://ai.google.dev/gemini-api/docs/pricing#gemini-3.5-flash-lite) · [Model availability](https://ai.google.dev/gemini-api/docs/deprecations#gemini-2.5-flash-models)
-- **VNPay** — Fill in the sandbox merchant code and hash secret, then restart the API. Checkout sends `/checkout/result` as browser return. The server-to-server IPN is `/api/payments/vnpay/ipn` and needs a sandbox-reachable callback address if you want to test it. The loopback API has no external exposure. Use the authenticated development confirmation to exercise local checkout while waiting for credentials. [VNPay sandbox documentation](https://sandbox.vnpayment.vn/apis/)
+- **MoMo** — Choose **Pay with MoMo** at checkout and pay with the test card in the [README](../README.md#test-payments-with-momo). The IPN cannot reach a loopback API; the return page confirms the payment instead. The MoMo test server is not always reachable; use cash on delivery then.
 
 ## 4. Verification and shutdown
 

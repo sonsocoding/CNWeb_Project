@@ -8,7 +8,7 @@
 | Auth and accounts | Verified source for register/resend, email verification, password login, OTP login, reset, profile/address editing, password change, refresh and logout, idle handling and admin guards. Partial in stock local config because generated verification links target the frontend API path. |
 | Catalog and inventory | Verified admin product and category CRUD, product visibility states, stock edits, stock-aware cart and reservation cleanup. Product details use Redis cache. |
 | Cart and orders | Verified guest client cart, authenticated server cart and pricing, checkout hold and countdown, order list/detail and pending cancellation, admin list/detail/status and event timeline. |
-| VNPay | Partial end-to-end. Gateway signing, initiation, browser return, IPN, transaction recording, failure compensation, and non-production confirmation exist. Sandbox credentials and real callback delivery remain to be verified. |
+| MoMo (sandbox) and cash on delivery | MoMo payment creation, browser return, IPN and status confirmation through MoMo's query API. Verified end to end locally; the MoMo test server is not always reachable (see the README). |
 | Reviews | Verified product reviews, purchase eligibility, one review per product/order, admin search/filter, feedback type configuration and action plans. Worker asynchronously classifies written feedback and proposes action plans. |
 | Admin operations | Verified dashboard metrics and comparison charts, PDF export, store settings, users list, system config and logs UI. Traffic log UI is partial because the current middleware only logs to stdout. See [admin routes](../frontend/src/app/features/admin/admin.routes.ts). |
 | Object storage and email | Verified admin presigned uploads, browser compression and media URL resolution. Email worker covers verification, OTP, password recovery and order notifications. Browser PUT, public reads and worker delivery require runtime validation. |
@@ -30,7 +30,7 @@ Each row except Swagger is relative to `/api`. A means ADMIN bearer, U means aut
 | `/categories` | P GET `/`; A POST `/`; A PATCH/DELETE `/:id` |
 | `/cart` | U GET `/`, `/pricing`; U PUT/DELETE `/items/:productId` |
 | `/orders` | U POST `/`; U GET `/me`, `/me/:id`; U PATCH `/me/:id/cancel`; A GET `/`, `/:id`, `/:id/events`; A PATCH `/:id/status` |
-| `/payments/vnpay` | U POST `/create`, `/reserve`, `/init`, `/pay`, `/cancel`, `/dev-confirm` (development/non-production only); P GET `/ipn`, `/verify` |
+| `/payments` | U POST `/reserve`, `/cancel`, `/cod`, `/momo/create`; P POST `/momo/ipn`, GET `/momo/verify` |
 | `/feedbacks` | P GET `/product/:id`; U POST `/`; A GET `/`; A POST `/:id/action-plans`; A PATCH/DELETE `/action-plans/:planId` |
 | `/feedback-types` | P GET `/`; A POST `/`, `/demo/analyze`; A PATCH `/:id` |
 | `/dashboard` | A GET `/summary`, `/revenue-comparison`, `/export-pdf` |
@@ -46,6 +46,6 @@ Each row except Swagger is relative to `/api`. A means ADMIN bearer, U means aut
 
 - Registration stores pending account data and verification tokens in Redis. The email worker sends the link. Backend verification creates the PostgreSQL user and redirects back to the Angular confirmation page. Login uses bearer JWT and a rotating refresh cookie with hashed Redis state. OTP handles login soft-lockout and password recovery.
 - Guest browsing is public. Authenticated cart writes check stock and availability and use Redis optimistic transactions. Pricing comes from current product rows. Checkout attaches a Redis hold and creates an order with an item and price snapshot. The order transaction conditionally decrements stock. Cancellation and expiry compensate stock for applicable pending orders.
-- Angular initializes checkout and posts pay with the reference, then redirects to VNPay. Browser return and provider IPN can arrive in either order. The IPN checks signature, order state, amount and duplicate reference before recording a result. A separate browser return handler can also finalize success, with weaker guarantees described in the audit.
+- Checkout holds stock, then the customer picks cash on delivery or MoMo. For MoMo the API creates a pending order and redirects to MoMo's page. Both the browser return and the IPN make the server ask MoMo's query API for the real status before marking the order paid; a failed payment cancels the order and restores stock.
 - Admin fulfills orders through validated transitions and event history. Eligible completed purchases can be reviewed. Text reviews enter PENDING, are analyzed asynchronously and appear in admin moderation and action-plan workflows.
 - Admin media upload obtains a signed PUT URL, uploads from the browser, and saves the object key. View APIs resolve the appropriate media base and accept legacy absolute URLs.
