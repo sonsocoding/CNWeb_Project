@@ -1,10 +1,11 @@
 import { Injectable, signal } from '@angular/core';
+import { Observable, of } from 'rxjs';
 
 export type CheckoutModalPhase = 'confirm' | 'loading' | 'blocked';
 
 export type CheckoutModalState =
   | { isOpen: false; phase: null; message: null }
-  | { isOpen: true; phase: 'confirm'; message: null }
+  | { isOpen: true; phase: 'confirm'; message: string | null }
   | { isOpen: true; phase: 'loading'; message: null }
   | { isOpen: true; phase: 'blocked'; message: string };
 
@@ -18,8 +19,12 @@ export class CheckoutModalService {
 
   readonly state = this.stateSignal.asReadonly();
 
-  openConfirm(): void {
-    this.stateSignal.set({ isOpen: true, phase: 'confirm', message: null });
+  /** Runs when the user presses Continue, before checkout starts. */
+  accept: Observable<unknown> = of(null);
+
+  openConfirm(message: string | null = null, accept: Observable<unknown> = of(null)): void {
+    this.accept = accept;
+    this.stateSignal.set({ isOpen: true, phase: 'confirm', message });
   }
 
   setLoading(): void {

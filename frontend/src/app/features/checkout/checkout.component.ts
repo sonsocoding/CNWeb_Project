@@ -2,9 +2,11 @@ import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { NgClass } from '@angular/common';
 import { Component, OnInit, inject, signal } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
-import { catchError, map, of, tap } from 'rxjs';
+import { catchError, forkJoin, map, of, tap } from 'rxjs';
 import { environment } from '../../../environments/environment';
 import { AuthService } from '../../core/services/auth.service';
+import { CheckoutBlockService, issueList, type CheckoutBlockItem } from '../../core/services/checkout-block.service';
+import { CheckoutModalService } from '../../core/services/checkout-modal.service';
 import { CheckoutSessionService } from '../../core/services/checkout-session.service';
 import { ServerCartService } from '../../core/services/server-cart.service';
 import { ToastService } from '../../core/services/toast.service';
@@ -12,6 +14,7 @@ import { UserApiService } from '../../core/services/user-api.service';
 import type { ApiSuccess } from '../../shared/models/api-response.model';
 import type { User } from '../../shared/models/user.model';
 import { CurrencyVndPipe } from '../../shared/pipes/currency-vnd.pipe';
+import { CheckoutConfirmModalComponent } from '../../shared/components/checkout-confirm-modal/checkout-confirm-modal.component';
 
 type CheckoutCartLine = {
   productId: number;
@@ -31,7 +34,7 @@ type CacheEntry = { data: CartPricingData; ts: number };
 @Component({
   selector: 'app-checkout',
   standalone: true,
-  imports: [RouterLink, NgClass, CurrencyVndPipe],
+  imports: [RouterLink, NgClass, CurrencyVndPipe, CheckoutConfirmModalComponent],
   template: `
     <div class="bg-white">
       <div class="mx-auto max-w-2xl px-4 pb-24 py-8 sm:px-6 lg:max-w-7xl lg:px-8">
@@ -236,6 +239,16 @@ type CacheEntry = { data: CartPricingData; ts: number };
         }
       </div>
     </div>
+
+    <app-checkout-confirm-modal
+      [open]="priceChanges().length > 0"
+      phase="confirm"
+      [message]="priceMessage()"
+      cancelLabel="Back to cart"
+      continueLabel="Use new price"
+      (continue)="acceptNewPrices()"
+      (cancel)="backToCart()"
+    />
   `,
 })
 export class CheckoutComponent implements OnInit {
@@ -246,6 +259,8 @@ export class CheckoutComponent implements OnInit {
   private readonly toast = inject(ToastService);
   private readonly serverCart = inject(ServerCartService);
   private readonly checkoutSession = inject(CheckoutSessionService);
+  private readonly checkoutBlock = inject(CheckoutBlockService);
+  private readonly checkoutModal = inject(CheckoutModalService);
 
   readonly loading = signal(true);
   readonly paying = signal(false);
@@ -253,6 +268,9 @@ export class CheckoutComponent implements OnInit {
   readonly items = signal<CheckoutCartLine[]>([]);
   readonly total = signal(0);
   readonly user = signal<User | null>(null);
+
+  readonly priceChanges = signal<CheckoutBlockItem[]>([]);
+  readonly priceMessage = () => `${issueList(this.priceChanges())}\n\nReview the new total, then choose how to pay.`;
 
   shippingAddress = '';
   private txnRef: string | null = null;
@@ -313,6 +331,7 @@ export class CheckoutComponent implements OnInit {
       .post<ApiSuccess<{ orderId: number }>>(`${environment.apiUrl}/api/payments/cod`, {
         txnRef: this.txnRef,
         shippingAddress: this.shippingAddress.trim(),
+        expectedItems: this.seenPrices(),
       })
       .subscribe({
         next: (r) => {
@@ -322,8 +341,9 @@ export class CheckoutComponent implements OnInit {
           void this.router.navigate(['/orders', r.data.orderId]);
         },
         error: (e: HttpErrorResponse) => {
-          this.toast.show(e.error?.message ?? e.message ?? 'Failed to place order', 'error');
           this.paying.set(false);
+          if (this.handleChanged(e)) return;
+          this.toast.show(e.error?.message ?? e.message ?? 'Failed to place order', 'error');
         },
       });
   }
@@ -335,15 +355,64 @@ export class CheckoutComponent implements OnInit {
       .post<ApiSuccess<{ paymentUrl: string }>>(`${environment.apiUrl}/api/payments/momo/create`, {
         txnRef: this.txnRef,
         shippingAddress: this.shippingAddress.trim(),
+        expectedItems: this.seenPrices(),
       })
       .subscribe({
         next: (r) => {
           window.location.href = r.data.paymentUrl;
         },
         error: (e: HttpErrorResponse) => {
-          this.toast.show(e.error?.message ?? e.message ?? 'Failed to start payment', 'error');
           this.paying.set(false);
+          if (this.handleChanged(e)) return;
+          this.toast.show(e.error?.message ?? e.message ?? 'Failed to start payment', 'error');
         },
+      });
+  }
+
+  private seenPrices() {
+    return this.items().map(({ productId, unitPrice }) => ({ productId, unitPrice }));
+  }
+
+  /** The server refused because the products changed since this page loaded. */
+  private handleChanged(e: HttpErrorResponse): boolean {
+    const errors = e.error?.errors as { reason?: string; items?: CheckoutBlockItem[] } | null | undefined;
+    if (errors?.reason !== 'CHECKOUT_CHANGED' || !errors.items?.length) return false;
+
+    if (errors.items.every((i) => i.type === 'PRICE_CHANGED')) {
+      this.priceChanges.set(errors.items);
+      return true;
+    }
+    this.checkoutBlock.set({ reason: 'CHECKOUT_CHANGED', items: errors.items });
+    this.checkoutModal.showBlocked(issueList(errors.items));
+    this.cancelCheckout();
+    return true;
+  }
+
+  backToCart(): void {
+    this.priceChanges.set([]);
+    this.cancelCheckout();
+  }
+
+  acceptNewPrices(): void {
+    const ids = new Set(this.priceChanges().map((i) => i.productId));
+    this.priceChanges.set([]);
+    // Saved in the cart too, so the cart does not ask about the same price again.
+    forkJoin(
+      this.items()
+        .filter((i) => ids.has(i.productId))
+        .map((i) =>
+          this.http.put(`${environment.apiUrl}/api/cart/items/${i.productId}`, {
+            quantity: i.quantity,
+            name: i.name,
+            mode: 'set',
+            acceptPrice: true,
+          })
+        )
+    )
+      .pipe(catchError(() => of(null)))
+      .subscribe(() => {
+        this.cache = null;
+        this.load();
       });
   }
 

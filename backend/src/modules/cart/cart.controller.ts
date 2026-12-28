@@ -14,8 +14,8 @@ export async function putCartItem(req: Request, res: Response, next: NextFunctio
     if (!auth) { res.status(401).json({ success: false, message: 'Unauthorized', errors: null }); return; }
     const productId = parseParamInt(req.params.productId);
     if (Number.isNaN(productId)) throw httpError(400, 'Invalid productId');
-    const { quantity, name, mode } = req.body;
-    const item = await cartService.upsertItemWithStock({ userId: auth.userId, productId, quantity, name, mode });
+    const { quantity, name, mode, acceptPrice } = req.body;
+    const item = await cartService.upsertItemWithStock({ userId: auth.userId, productId, quantity, name, mode, acceptPrice });
     res.status(200).json(success(item, 'OK'));
   } catch (err) { next(err); }
 }

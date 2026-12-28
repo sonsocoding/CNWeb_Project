@@ -3,7 +3,7 @@ import { success } from '../../utils/response';
 import { httpError } from '../../utils/http-error';
 import * as cartService from '../cart/cart.service';
 import * as orderService from '../order/order.service';
-import { prisma } from '../../db';
+import { assertCheckoutUnchanged } from './checkout-check';
 import { ensureRedisConnected, redisClient } from '../../config/redis';
 import {
   getReservationPayload,
@@ -28,21 +28,9 @@ export async function reserveCheckout(req: Request, res: Response, next: NextFun
     const ttlSeconds = Math.min(60 * 60, Math.max(60, parseInt(ttlSecondsRaw || '900', 10) || 900));
 
     const items = cartPricing.items.map((i) => ({ productId: i.productId, quantity: i.quantity }));
-    const productIds = items.map((i) => i.productId);
-    const products = await prisma.product.findMany({
-      where: { id: { in: productIds } },
-      select: { id: true, stock: true, status: true, name: true },
-    });
+    // Stock is judged by the reservation below, which also counts other customers' holds.
+    const products = await assertCheckoutUnchanged(cartPricing.items, { checkStock: false });
     const stockById = new Map(products.map((p) => [p.id, p.stock]));
-    const statusById = new Map(products.map((p) => [p.id, p.status]));
-    const nameById = new Map(products.map((p) => [p.id, p.name]));
-    for (const it of items) {
-      const status = statusById.get(it.productId);
-      if (!status) throw httpError(400, `Product ${it.productId} not found`);
-      if (status !== 'AVAILABLE') {
-        throw httpError(422, `Product "${nameById.get(it.productId) || it.productId}" is not available for sale`);
-      }
-    }
 
     await reserveStockOrThrow({ txnRef, items, stockByProductId: stockById, ttlSeconds });
 
@@ -81,6 +69,7 @@ export async function codCheckout(req: Request, res: Response, next: NextFunctio
 
       const cart = await cartService.getCartWithPricing(auth.userId);
       if (cart.items.length === 0) throw httpError(422, 'Cart is empty');
+      await assertCheckoutUnchanged(cart.items, { checkStock: true, expected: b.expectedItems });
 
       const order = await orderService.createOrder({
         userId: auth.userId,

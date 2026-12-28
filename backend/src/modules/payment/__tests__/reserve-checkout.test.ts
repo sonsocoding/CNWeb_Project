@@ -22,7 +22,7 @@ describe('reserveCheckout', () => {
   beforeEach(() => {
     jest.resetAllMocks();
     jest.mocked(cart.getCartWithPricing).mockResolvedValue({ items, total: 200 } as never);
-    db.product.findMany.mockResolvedValue([{ id: 1, stock: 5, status: 'AVAILABLE', name: 'Phone' }]);
+    db.product.findMany.mockResolvedValue([{ id: 1, stock: 5, status: 'AVAILABLE', name: 'Phone', price: 100 }]);
   });
 
   it('holds the stock under a reference owned by the customer', async () => {
@@ -38,7 +38,10 @@ describe('reserveCheckout', () => {
 
   it('rejects a product that is no longer sold', async () => {
     db.product.findMany.mockResolvedValue([{ id: 1, stock: 5, status: 'UNAVAILABLE', name: 'Phone' }]);
-    expect((await call()).error).toMatchObject({ status: 422, message: expect.stringContaining('Phone') });
+    expect((await call()).error).toMatchObject({
+      status: 409,
+      errors: { reason: 'CHECKOUT_CHANGED', items: [{ productId: 1, name: 'Phone', type: 'UNAVAILABLE' }] },
+    });
     expect(stock.reserveStockOrThrow).not.toHaveBeenCalled();
   });
 });

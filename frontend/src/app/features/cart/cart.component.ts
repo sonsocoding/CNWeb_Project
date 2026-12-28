@@ -1,12 +1,12 @@
 import { Component, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { RouterLink } from '@angular/router';
-import { Subject, Subscription, catchError, debounceTime, map, of, switchMap, tap } from 'rxjs';
+import { Subject, Subscription, catchError, debounceTime, forkJoin, map, of, switchMap, tap } from 'rxjs';
 import { CurrencyVndPipe } from '../../shared/pipes/currency-vnd.pipe';
 import { environment } from '../../../environments/environment';
 import type { ApiSuccess } from '../../shared/models/api-response.model';
 import { ServerCartService } from '../../core/services/server-cart.service';
-import { CheckoutBlockService, type CheckoutBlock } from '../../core/services/checkout-block.service';
+import { CheckoutBlockService, issueText, type CheckoutBlock } from '../../core/services/checkout-block.service';
 import { CheckoutModalService } from '../../core/services/checkout-modal.service';
 
 type CartLinePriced = {
@@ -15,6 +15,7 @@ type CartLinePriced = {
   name: string;
   unitPrice: number;
   lineTotal: number;
+  addedPrice?: number;
 };
 
 type CartPricingData = {
@@ -109,7 +110,7 @@ type CartPricingData = {
                               <button
                                 type="button"
                                 (click)="adjustLineQuantity(line, -1)"
-                                [disabled]="line.quantity <= 1 || checkoutBlockLineErrors()[line.productId] !== undefined"
+                                [disabled]="line.quantity <= 1 || unbuyable().has(line.productId)"
                                 class="flex h-full w-8 items-center justify-center text-gray-600 transition-colors hover:bg-gray-100 hover:text-gray-900 disabled:cursor-not-allowed disabled:opacity-40"
                               >
                                 <span class="sr-only">Decrease quantity</span>
@@ -122,7 +123,7 @@ type CartPricingData = {
                                 type="number"
                                 [value]="line.quantity"
                                 (change)="setLineQuantity(line, $event)"
-                                [disabled]="checkoutBlockLineErrors()[line.productId] !== undefined"
+                                [disabled]="unbuyable().has(line.productId)"
                                 class="h-full w-12 border-x border-gray-300 bg-transparent p-0 text-center text-sm font-semibold tabular-nums text-gray-900 focus:border-indigo-500 focus:outline-none focus:ring-0 disabled:opacity-40 [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
                                 min="1"
                                 max="99"
@@ -131,7 +132,7 @@ type CartPricingData = {
                               <button
                                 type="button"
                                 (click)="adjustLineQuantity(line, 1)"
-                                [disabled]="line.quantity >= (knownMaxStocks()[line.productId] ?? 9999) || checkoutBlockLineErrors()[line.productId] !== undefined"
+                                [disabled]="line.quantity >= (knownMaxStocks()[line.productId] ?? 9999) || unbuyable().has(line.productId)"
                                 class="flex h-full w-8 items-center justify-center text-gray-600 transition-colors hover:bg-gray-100 hover:text-gray-900 disabled:cursor-not-allowed disabled:opacity-40"
                               >
                                 <span class="sr-only">Increase quantity</span>
@@ -200,7 +201,7 @@ type CartPricingData = {
                   <div class="mt-6 rounded-sm border-l-4 border-amber-500 bg-amber-50 p-4 text-sm text-amber-800">
                     <p class="font-medium">Checkout unavailable</p>
                     <p class="mt-1 text-amber-700">
-                      Some items are out of stock.
+                      Some items need your attention.
                     </p>
                   </div>
                 }
@@ -254,10 +255,15 @@ export class CartComponent implements OnInit, OnDestroy {
     for (const it of block.items) {
       const productId = Math.floor(Number(it.productId));
       if (!Number.isFinite(productId) || productId < 1) continue;
-      m[productId] = 'Out of stock.';
+      m[productId] = issueText(it);
     }
     return m;
   });
+
+  /** Lines with nothing left to buy: only Remove works. */
+  readonly unbuyable = computed(
+    () => new Set((this.checkoutBlock.block()?.items ?? []).filter((i) => !i.availableStock).map((i) => Number(i.productId)))
+  );
 
   private readonly qtyChanges$ = new Subject<{ productId: number; name: string; quantity: number }>();
   private readonly sub = new Subscription();
@@ -334,7 +340,35 @@ export class CartComponent implements OnInit, OnDestroy {
   }
 
   openCheckoutModal(): void {
-    this.checkoutModal.openConfirm();
+    // Re-price on click: the admin may have changed prices since this page loaded.
+    this.fetchPricing$().subscribe({
+      next: (data) => {
+        this.applyPricing(data);
+        const changed = data.items.filter((i) => i.addedPrice !== undefined && i.addedPrice !== i.unitPrice);
+        if (changed.length === 0) {
+          this.checkoutModal.openConfirm();
+          return;
+        }
+        const vnd = new CurrencyVndPipe();
+        const lines = changed.map(
+          (i) => `${i.name}: ${vnd.transform(i.addedPrice)} → ${vnd.transform(i.unitPrice)}`
+        );
+        this.checkoutModal.openConfirm(
+          `${lines.join('\n')}\n\nDo you still want to check out?`,
+          forkJoin(
+            changed.map((i) =>
+              this.http.put(`${environment.apiUrl}/api/cart/items/${i.productId}`, {
+                quantity: i.quantity,
+                name: i.name,
+                mode: 'set',
+                acceptPrice: true,
+              })
+            )
+          )
+        );
+      },
+      error: (e: Error) => this.error.set(e.message ?? 'Failed to load cart'),
+    });
   }
 
   ngOnDestroy(): void {
@@ -458,25 +492,16 @@ export class CartComponent implements OnInit, OnDestroy {
     const block = this.checkoutBlock.block();
     if (!block) return;
 
-    const nextLineErrors: Record<number, string | undefined> = { ...this.lineErrors() };
     const nextKnownMax: Record<number, number | undefined> = { ...this.knownMaxStocks() };
 
     for (const it of block.items) {
       const productId = Math.floor(Number(it.productId));
-      const availableStock = Math.max(0, Math.floor(Number(it.availableStock)));
-      if (!Number.isFinite(productId) || productId < 1) continue;
-
-      if (block.reason === 'TEMPORARILY_HELD') {
-        nextLineErrors[productId] = 'Out of stock.';
-      } else {
-        nextLineErrors[productId] = 'Out of stock.';
-      }
+      if (!Number.isFinite(productId) || productId < 1 || it.availableStock === undefined) continue;
 
       // Clamp quantity increase to what backend says is currently available.
-      nextKnownMax[productId] = availableStock;
+      nextKnownMax[productId] = Math.max(0, Math.floor(Number(it.availableStock)));
     }
 
-    this.lineErrors.set(nextLineErrors);
     this.knownMaxStocks.set(nextKnownMax);
   }
 }

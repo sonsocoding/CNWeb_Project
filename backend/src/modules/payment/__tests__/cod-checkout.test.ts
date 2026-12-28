@@ -1,4 +1,5 @@
-jest.mock('../../../db', () => ({ prisma: {} }));
+const db = { product: { findMany: jest.fn() } };
+jest.mock('../../../db', () => ({ prisma: db }));
 jest.mock('../../../config/redis', () => ({ ensureRedisConnected: jest.fn(), redisClient: jest.fn() }));
 jest.mock('../../cart/cart.service');
 jest.mock('../../order/order.service');
@@ -12,8 +13,10 @@ import { codCheckout } from '../checkout.controller';
 
 const redis = { set: jest.fn(), del: jest.fn() };
 
-async function call(txnRef: string) {
-  const req = { auth: { userId: 7, role: 'USER' }, body: { txnRef, shippingAddress: '1 Dai Co Viet' } };
+const product = { id: 1, name: 'Phone', price: 5, stock: 5, status: 'AVAILABLE' };
+
+async function call(txnRef: string, expectedItems?: unknown) {
+  const req = { auth: { userId: 7, role: 'USER' }, body: { txnRef, shippingAddress: '1 Dai Co Viet', expectedItems } };
   const res = { status: jest.fn().mockReturnThis(), json: jest.fn() };
   const next = jest.fn();
   await codCheckout(req as never, res as never, next);
@@ -25,6 +28,7 @@ describe('codCheckout', () => {
     jest.resetAllMocks();
     jest.mocked(redisClient).mockReturnValue(redis as never);
     redis.set.mockResolvedValue('OK');
+    db.product.findMany.mockResolvedValue([product]);
     jest.mocked(reservations.getReservationPayload).mockResolvedValue({ txnRef: 'u7-1', expiresAtMs: 0, items: [] });
     jest.mocked(cartService.getCartWithPricing).mockResolvedValue({ items: [{ productId: 1, quantity: 2 }], total: 10 } as never);
     jest.mocked(cartService.clearCart).mockResolvedValue(undefined);
@@ -50,5 +54,18 @@ describe('codCheckout', () => {
     redis.set.mockResolvedValue(null);
     await call('u7-1');
     expect(orderService.createOrder).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['a changed price', [product], 4, [{ type: 'PRICE_CHANGED', oldPrice: 4, newPrice: 5 }]],
+    ['too little stock', [{ ...product, stock: 1 }], 5, [{ type: 'OUT_OF_STOCK', availableStock: 1 }]],
+    ['a hidden product', [{ ...product, status: 'DRAFT' }], 5, [{ type: 'UNAVAILABLE' }]],
+    ['a deleted product', [], 5, [{ type: 'DELETED' }]],
+  ])('creates no order for %s and says what changed', async (_, products, seenPrice, issues) => {
+    db.product.findMany.mockResolvedValue(products);
+    const { next } = await call('u7-1', [{ productId: 1, unitPrice: seenPrice }]);
+    expect(next.mock.calls[0][0]).toMatchObject({ status: 409, errors: { reason: 'CHECKOUT_CHANGED', items: issues } });
+    expect(orderService.createOrder).not.toHaveBeenCalled();
+    expect(redis.del).toHaveBeenCalledWith('checkout:cod:u7-1');
   });
 });

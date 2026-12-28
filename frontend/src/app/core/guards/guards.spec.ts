@@ -69,6 +69,10 @@ describe('checkoutGuard', () => {
     http = TestBed.inject(HttpTestingController);
     TestBed.inject(CheckoutSessionService).set({ txnRef: 'old', ttlSeconds: 1 });
     (run(checkoutGuard) as Observable<unknown>).subscribe((r) => (result = outcome(r)));
+    // The previous hold is released before a new one is asked for.
+    const release = http.expectOne(`${environment.apiUrl}/api/payments/cancel`);
+    expect(release.request.body).toEqual({ txnRef: 'old' });
+    release.flush({ success: true });
   });
   afterEach(() => sessionStorage.clear());
 
@@ -85,6 +89,13 @@ describe('checkoutGuard', () => {
     expect(TestBed.inject(CheckoutBlockService).block()?.items).toEqual(items);
     expect(TestBed.inject(CheckoutModalService).state().phase).toBe('blocked');
     expect(TestBed.inject(CheckoutSessionService).session()).toBeNull();
+  });
+
+  it('lists what the admin changed', () => {
+    const items = [{ productId: 3, type: 'UNAVAILABLE', name: 'Phone', availableStock: 0 }];
+    http.expectOne(url).flush({ errors: { reason: 'CHECKOUT_CHANGED', items } }, { status: 409, statusText: 'Conflict' });
+    expect(result).toBe('/cart');
+    expect(TestBed.inject(CheckoutModalService).state().message).toBe('Phone: No longer sold. Please remove it.');
   });
 
   it('returns to the cart when the server sends an unusable session', () => {

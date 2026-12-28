@@ -7,6 +7,8 @@ export type CartItem = {
   productId: number;
   quantity: number;
   name: string;
+  /** Price the user last saw when adding/accepting; missing on carts saved before this field. */
+  addedPrice?: number;
 };
 
 export type CartPricedItem = CartItem & {
@@ -17,6 +19,7 @@ export type CartPricedItem = CartItem & {
 type StoredCartItem = {
   quantity: number;
   name: string;
+  addedPrice?: number;
 };
 
 function cartKey(userId: number): string {
@@ -42,7 +45,7 @@ function safeParseStored(raw: string): StoredCartItem | null {
     const name = typeof v.name === 'string' ? v.name : '';
     if (!Number.isFinite(quantity) || quantity <= 0) return null;
     if (!name.trim()) return null;
-    return { quantity, name };
+    return { quantity, name, addedPrice: typeof v.addedPrice === 'number' ? v.addedPrice : undefined };
   } catch {
     return null;
   }
@@ -89,14 +92,14 @@ async function withWatchRetry<T>(fn: () => Promise<T>): Promise<T> {
   throw httpError(409, 'Cart was updated concurrently. Please retry.');
 }
 
-async function getSellableStock(productId: number): Promise<number> {
+async function getSellableProduct(productId: number): Promise<{ stock: number; price: number }> {
   const p = await prisma.product.findUnique({
     where: { id: productId },
-    select: { stock: true, status: true },
+    select: { stock: true, status: true, price: true },
   });
   if (!p) throw httpError(404, 'Product not found');
   if (p.status !== 'AVAILABLE') throw httpError(409, 'Product is not available');
-  return p.stock;
+  return p;
 }
 
 export async function upsertItemWithStock(input: {
@@ -105,6 +108,7 @@ export async function upsertItemWithStock(input: {
   quantity: number;
   name: string;
   mode: CartWriteMode;
+  acceptPrice?: boolean;
 }): Promise<CartItem> {
   const userId = input.userId;
   const productId = parseProductId(input.productId);
@@ -126,7 +130,7 @@ export async function upsertItemWithStock(input: {
     const desiredQty = input.mode === 'set' ? quantity : (existing?.quantity ?? 0) + quantity;
     const nextName = name || existing?.name || '';
 
-    const stock = await getSellableStock(productId);
+    const { stock, price } = await getSellableProduct(productId);
     if (desiredQty > stock) {
       throw httpError(422, 'Insufficient stock', {
         productId,
@@ -135,11 +139,14 @@ export async function upsertItemWithStock(input: {
       });
     }
 
+    // A quantity change keeps the old price, so checkout can still warn about it.
+    const addedPrice = input.mode === 'set' && !input.acceptPrice ? existing?.addedPrice ?? price : price;
+
     const tx = redis.multi();
     if (desiredQty <= 0) {
       tx.hDel(key, field);
     } else {
-      tx.hSet(key, field, JSON.stringify({ quantity: desiredQty, name: nextName }));
+      tx.hSet(key, field, JSON.stringify({ quantity: desiredQty, name: nextName, addedPrice }));
     }
     const res = await tx.exec();
     if (res === null) {
@@ -167,7 +174,7 @@ export async function getCart(userId: number): Promise<CartItem[]> {
     const stored = safeParseStored(value);
     if (!Number.isFinite(productId) || productId <= 0) continue;
     if (!stored) continue;
-    items.push({ productId, quantity: stored.quantity, name: stored.name });
+    items.push({ productId, ...stored });
   }
 
   items.sort((a, b) => a.productId - b.productId);
@@ -216,9 +223,11 @@ export async function getCartWithPricing(userId: number): Promise<{ items: CartP
   const priceById = new Map<number, number>(products.map((p) => [p.id, p.price]));
 
   const priced: CartPricedItem[] = items.map((i) => {
-    const unitPrice = priceById.get(i.productId) ?? 0;
+    const price = priceById.get(i.productId);
+    const unitPrice = price ?? 0;
     const lineTotal = unitPrice * i.quantity;
-    return { ...i, unitPrice, lineTotal };
+    // A deleted product is not a price change.
+    return { ...i, addedPrice: price === undefined ? undefined : i.addedPrice, unitPrice, lineTotal };
   });
 
   const total = priced.reduce((sum, i) => sum + i.lineTotal, 0);

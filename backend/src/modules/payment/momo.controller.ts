@@ -6,6 +6,7 @@ import { prisma } from '../../db';
 import { ensureRedisConnected, redisClient } from '../../config/redis';
 import * as cartService from '../cart/cart.service';
 import * as orderService from '../order/order.service';
+import { assertCheckoutUnchanged } from './checkout-check';
 import {
   attachReservationOrderIdBestEffort,
   getReservationPayload,
@@ -150,6 +151,7 @@ export async function createMomoPayment(req: Request, res: Response, next: NextF
 
       const cart = await cartService.getCartWithPricing(auth.userId);
       if (cart.items.length === 0) throw httpError(422, 'Cart is empty');
+      await assertCheckoutUnchanged(cart.items, { checkStock: true, expected: b.expectedItems });
 
       const order = await orderService.createOrder({
         userId: auth.userId,

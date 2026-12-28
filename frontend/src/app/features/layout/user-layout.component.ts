@@ -3,6 +3,7 @@ import { NavigationCancel, NavigationEnd, NavigationError, Router, RouterOutlet 
 import { NavbarComponent } from '../../shared/components/navbar/navbar.component';
 import { FooterComponent } from '../../shared/components/footer/footer.component';
 import { ChatbotComponent } from '../../shared/components/chatbot/chatbot.component';
+import { catchError, of } from 'rxjs';
 import { CheckoutConfirmModalComponent } from '../../shared/components/checkout-confirm-modal/checkout-confirm-modal.component';
 import { CheckoutModalService } from '../../core/services/checkout-modal.service';
 import { CheckoutBlockService } from '../../core/services/checkout-block.service';
@@ -47,7 +48,10 @@ export class UserLayoutComponent {
 
   onModalContinue(): void {
     this.modal.setLoading();
-    void this.router.navigateByUrl('/checkout');
+    // If saving the accepted price fails, checkout still shows the current one.
+    this.modal.accept
+      .pipe(catchError(() => of(null)))
+      .subscribe(() => void this.router.navigateByUrl('/checkout'));
   }
 
   onModalOk(): void {

@@ -27,6 +27,16 @@ describe('upsertItemWithStock', () => {
     expect(multi.hSet).toHaveBeenLastCalledWith('cart:user:7', '3', JSON.stringify({ quantity: 2, name: 'Phone' }));
   });
 
+  it('keeps the old price on a quantity change until the new one is accepted', async () => {
+    redis.hGet.mockResolvedValue(JSON.stringify({ quantity: 1, name: 'Phone', addedPrice: 100 }));
+    db.product.findUnique.mockResolvedValue({ stock: 5, status: 'AVAILABLE', price: 120 });
+    const stored = () => JSON.parse(multi.hSet.mock.lastCall[2]).addedPrice;
+    await put(2, 'set');
+    expect(stored()).toBe(100);
+    await upsertItemWithStock({ userId: 7, productId: 3, quantity: 1, name: 'Phone', mode: 'set', acceptPrice: true });
+    expect(stored()).toBe(120);
+  });
+
   it('counts what is already in the cart against the stock', async () => {
     await expect(put(3)).rejects.toMatchObject({ status: 422, errors: { availableStock: 5, requestedQuantity: 6 } });
     expect(exec).not.toHaveBeenCalled();

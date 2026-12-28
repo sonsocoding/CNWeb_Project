@@ -1,11 +1,11 @@
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { inject } from '@angular/core';
 import { CanActivateFn, Router } from '@angular/router';
-import { catchError, map, of } from 'rxjs';
+import { catchError, map, of, switchMap } from 'rxjs';
 import { environment } from '../../../environments/environment';
 import type { ApiSuccess } from '../../shared/models/api-response.model';
 import { ToastService } from '../services/toast.service';
-import { CheckoutBlockService, type CheckoutBlockItem, type CheckoutBlockReason } from '../services/checkout-block.service';
+import { CheckoutBlockService, issueList, type CheckoutBlockItem, type CheckoutBlockReason } from '../services/checkout-block.service';
 import { CheckoutSessionService } from '../services/checkout-session.service';
 import { CheckoutModalService } from '../services/checkout-modal.service';
 
@@ -13,7 +13,7 @@ function parseCheckoutBlock(err: unknown): { reason: CheckoutBlockReason; items:
   const e = err as Partial<HttpErrorResponse> & { error?: any };
   const reason = e?.error?.errors?.reason as CheckoutBlockReason | undefined;
   const items = e?.error?.errors?.items as CheckoutBlockItem[] | undefined;
-  if ((reason === 'OUT_OF_STOCK' || reason === 'TEMPORARILY_HELD') && Array.isArray(items) && items.length > 0) {
+  if ((reason === 'OUT_OF_STOCK' || reason === 'TEMPORARILY_HELD' || reason === 'CHECKOUT_CHANGED') && Array.isArray(items) && items.length > 0) {
     return { reason, items };
   }
   return null;
@@ -27,10 +27,17 @@ export const checkoutGuard: CanActivateFn = () => {
   const session = inject(CheckoutSessionService);
   const modal = inject(CheckoutModalService);
 
-  // Clear previous checkout session on new entry attempt.
+  // Free the hold left by an earlier visit (Back, reload), so it does not count against this one.
+  const previous = session.session()?.txnRef;
   session.clear();
+  const release$ = previous
+    ? http.post(`${environment.apiUrl}/api/payments/cancel`, { txnRef: previous }).pipe(catchError(() => of(null)))
+    : of(null);
 
-  return http.post<ApiSuccess<{ txnRef: string; ttlSeconds: number }>>(`${environment.apiUrl}/api/payments/reserve`, {}).pipe(
+  return release$.pipe(
+    switchMap(() =>
+      http.post<ApiSuccess<{ txnRef: string; ttlSeconds: number }>>(`${environment.apiUrl}/api/payments/reserve`, {})
+    ),
     map((r) => {
       if (!r.success) throw new Error(r.message);
       const txnRef = r.data?.txnRef;
@@ -46,10 +53,16 @@ export const checkoutGuard: CanActivateFn = () => {
       const parsed = parseCheckoutBlock(err);
       if (parsed) {
         block.set(parsed);
-        toast.show('Out of stock.', 'error');
-        modal.showBlocked();
+        if (parsed.reason === 'CHECKOUT_CHANGED') {
+          toast.show('Some items have changed.', 'error');
+          modal.showBlocked(issueList(parsed.items));
+        } else {
+          toast.show('Out of stock.', 'error');
+          modal.showBlocked();
+        }
       } else {
-        const msg = err instanceof Error ? err.message : 'Checkout is not available';
+        // HttpErrorResponse is not an Error: the server's reason is in err.error.
+        const msg = err?.error?.message ?? (err instanceof Error ? err.message : 'Checkout is not available');
         toast.show(msg, 'error');
         modal.close();
       }

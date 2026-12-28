@@ -16,14 +16,16 @@ import type { CheckoutModalPhase } from '../../../core/services/checkout-modal.s
             <h2 class="text-lg font-bold text-gray-900">
               @if (phase === 'blocked') {
                 Checkout unavailable
+              } @else if (phase === 'confirm' && message) {
+                Prices have changed
               } @else {
                 Proceed to checkout?
               }
             </h2>
 
-            <p class="mt-2 text-sm text-gray-600">
+            <p class="mt-2 whitespace-pre-line text-sm text-gray-600">
               @if (phase === 'confirm') {
-                We'll check item availability before payment.
+                {{ message || "We'll check item availability before payment." }}
               } @else if (phase === 'loading') {
                 Checking availability…
               } @else {
@@ -46,14 +48,14 @@ import type { CheckoutModalPhase } from '../../../core/services/checkout-modal.s
                 class="rounded-sm border border-gray-300 bg-white px-4 py-2 text-sm font-semibold text-gray-700 shadow-sm hover:bg-gray-50"
                 (click)="cancel.emit()"
               >
-                Cancel
+                {{ cancelLabel }}
               </button>
               <button
                 type="button"
                 class="rounded-sm bg-gray-900 px-4 py-2 text-sm font-bold text-white shadow-sm hover:bg-gray-800"
                 (click)="continue.emit()"
               >
-                Continue
+                {{ continueLabel }}
               </button>
             } @else if (phase === 'loading') {
               <button
@@ -89,6 +91,8 @@ export class CheckoutConfirmModalComponent {
   @Input({ required: true }) open = false;
   @Input({ required: true }) phase: CheckoutModalPhase = 'confirm';
   @Input() message: string | null = null;
+  @Input() cancelLabel = 'Cancel';
+  @Input() continueLabel = 'Continue';
 
   @Output() cancel = new EventEmitter<void>();
   @Output() continue = new EventEmitter<void>();

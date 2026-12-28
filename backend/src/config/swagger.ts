@@ -1091,6 +1091,7 @@ export const openApiSpec = {
           name: { type: 'string', example: 'Apple iPhone 15' },
           unitPrice: { type: 'number', example: 199000 },
           lineTotal: { type: 'number', example: 398000 },
+          addedPrice: { type: 'number', example: 189000, description: 'Price when added or last accepted' },
         },
       },
       CartItemPutRequest: {
@@ -1099,6 +1100,7 @@ export const openApiSpec = {
         properties: {
           quantity: { type: 'integer', minimum: 1, example: 1 },
           name: { type: 'string', example: 'Apple iPhone 15' },
+          acceptPrice: { type: 'boolean', description: 'Accept the current price' },
         },
       },
       CartViewData: {
